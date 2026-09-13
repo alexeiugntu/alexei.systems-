@@ -122,13 +122,6 @@ dt,
   letter-spacing: 0;
 }
 
-.vhf-brand img {
-  width: 2.35rem;
-  height: 2.35rem;
-  object-fit: contain;
-  filter: drop-shadow(0 0 8px rgba(92, 255, 98, 0.28));
-}
-
 .vhf-header nav {
   display: flex;
   gap: 0.35rem;
