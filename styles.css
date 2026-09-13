@@ -50,6 +50,16 @@ a {
   text-decoration: none;
 }
 
+.text-link {
+  color: var(--green);
+  border-bottom: 1px solid rgba(85, 242, 165, 0.45);
+}
+
+.text-link:hover {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
 img {
   display: block;
   max-width: 100%;
