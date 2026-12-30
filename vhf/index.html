@@ -2,9 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>
+  (() => {
+    if (!/^https?:$/.test(location.protocol)) return
+    const here = new URL(location.href)
+    const explicit = here.searchParams.get('lang')
+    const first = navigator.language || navigator.languages?.[0] || ''
+    if (explicit === 'en' || (explicit !== 'ru' && !/^ru(?:[-_]|$)/i.test(first))) return
+    const target = new URL('../ru/vhf/', here)
+    if (explicit === 'ru') here.searchParams.delete('lang')
+    target.search = here.search
+    target.hash = here.hash
+    location.replace(target.href)
+  })()
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>vhf_ — Official artist website</title>
-  <meta name="description" content="Still Somewhere · 15 January 2027. Preview all six tracks, explore the artwork and find vhf_, the electronic music project of Alexey Kuznetsov, on Spotify.">
+  <meta name="description" content="Still Somewhere · 15 January 2027. Preview all six tracks, explore the artwork and find vhf_, the electronic music project of Alexei Kuznetsov, on Spotify.">
   <meta name="theme-color" content="#0c0e10">
   <link rel="canonical" href="https://alexei.systems/vhf/">
   <link rel="alternate" hreflang="en" href="https://alexei.systems/vhf/">
@@ -13,7 +27,7 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="vhf_ — Official artist website">
-  <meta property="og:description" content="Still Somewhere · 15 January 2027. Preview all six tracks, explore the artwork and find vhf_, the electronic music project of Alexey Kuznetsov, on Spotify.">
+  <meta property="og:description" content="Still Somewhere · 15 January 2027. Preview all six tracks, explore the artwork and find vhf_, the electronic music project of Alexei Kuznetsov, on Spotify.">
   <meta property="og:url" content="https://alexei.systems/vhf/">
   <meta property="og:image" content="https://alexei.systems/assets/vhf-cover.jpg">
   <meta property="og:image:width" content="1200">
@@ -21,10 +35,10 @@
   <meta property="og:image:alt" content="vhf_ · Still Somewhere">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../assets/favicon.svg?v=68e6a99023" type="image/svg+xml">
-  <link rel="stylesheet" href="../styles.css?v=58cda485aa">
+  <link rel="stylesheet" href="../styles.css?v=c4f69a4d81">
   <link rel="stylesheet" href="../vhf/vhf.css?v=4265a69b31">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicGroup","name":"vhf_","url":"https://alexei.systems/vhf/","genre":["Electronica","IDM","Breakbeat","Downtempo"],"founder":{"@type":"Person","@id":"https://alexei.systems/#alexey","name":"Alexey Kuznetsov","jobTitle":"Engineering Project Manager","url":"https://alexei.systems/","email":"alexeiugntu@gmail.com","alumniOf":{"@type":"CollegeOrUniversity","name":"Ufa State Petroleum Technological University"}},"sameAs":["https://open.spotify.com/artist/4Fh0PBMghkWFVXM8ILanPP"],"email":"alexeiugntu@gmail.com","album":{"@type":"MusicAlbum","name":"Still Somewhere","datePublished":"2027-01-15","numTracks":6,"url":"https://alexei.systems/vhf/#archive","image":"https://alexei.systems/assets/vhf/album.webp"}}</script>
-  <script defer src="../script.js?v=3836952784"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicGroup","name":"vhf_","url":"https://alexei.systems/vhf/","genre":["Electronica","IDM","Breakbeat","Downtempo"],"founder":{"@type":"Person","@id":"https://alexei.systems/#alexei","name":"Alexei Kuznetsov","jobTitle":"Chief Project Engineer","url":"https://alexei.systems/","email":"alexeiugntu@gmail.com","alumniOf":{"@type":"CollegeOrUniversity","name":"Ufa State Petroleum Technological University"}},"sameAs":["https://open.spotify.com/artist/4Fh0PBMghkWFVXM8ILanPP"],"email":"alexeiugntu@gmail.com","album":{"@type":"MusicAlbum","name":"Still Somewhere","datePublished":"2027-01-15","numTracks":6,"url":"https://alexei.systems/vhf/#archive","image":"https://alexei.systems/assets/vhf/album.webp"}}</script>
+  <script defer src="../script.js?v=1bb39c7af7"></script>
   <script defer src="../vhf/player.js?v=5521582975"></script>
 </head>
 <body id="top" class="artist">
@@ -42,7 +56,7 @@
       <div class="wrap">
         <p class="label">Electronic music</p>
         <h1>vhf<span>_</span></h1>
-        <p class="by">A project by <strong>Alexey Kuznetsov</strong></p>
+        <p class="by">A project by <strong>Alexei Kuznetsov</strong></p>
         <p class="intro">Broken beats, warm synths and fragments of voices drifting through radio static.</p>
         <div class="actions">
           <a class="btn outline" href="#archive">Still Somewhere <svg class="icon i-down" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
@@ -206,7 +220,7 @@
       <div class="section-heading"><h2>Artist information</h2>
         <img class="original-logo" src="../assets/vhf-logo.webp" loading="lazy" alt="VHF" width="550" height="729">
       </div>
-      <dl><div><dt>Artist</dt><dd>vhf_</dd></div><div><dt>Created by</dt><dd>Alexey Kuznetsov</dd></div><div><dt>Contact</dt><dd><a href="mailto:alexeiugntu@gmail.com">alexeiugntu@gmail.com <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></dd></div><div><dt>Spotify</dt><dd><a href="https://open.spotify.com/artist/4Fh0PBMghkWFVXM8ILanPP" rel="me noopener" target="_blank">Artist profile <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></dd></div></dl>
+      <dl><div><dt>Artist</dt><dd>vhf_</dd></div><div><dt>Created by</dt><dd>Alexei Kuznetsov</dd></div><div><dt>Contact</dt><dd><a href="mailto:alexeiugntu@gmail.com">alexeiugntu@gmail.com <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></dd></div><div><dt>Spotify</dt><dd><a href="https://open.spotify.com/artist/4Fh0PBMghkWFVXM8ILanPP" rel="me noopener" target="_blank">Artist profile <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></dd></div></dl>
     </section>
   </main>
   <footer><div class="wrap"><a class="brand back" href="../index.html"><svg class="icon i-prev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg> alexei.systems</a><span>© 2026 vhf_</span><a class="to-top" href="#top">Back to top <svg class="icon i-up" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a></div></footer></body></html>

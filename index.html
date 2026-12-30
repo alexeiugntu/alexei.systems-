@@ -2,9 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>
+  (() => {
+    if (!/^https?:$/.test(location.protocol)) return
+    const here = new URL(location.href)
+    const explicit = here.searchParams.get('lang')
+    const first = navigator.language || navigator.languages?.[0] || ''
+    if (explicit === 'en' || (explicit !== 'ru' && !/^ru(?:[-_]|$)/i.test(first))) return
+    const target = new URL('ru/', here)
+    if (explicit === 'ru') here.searchParams.delete('lang')
+    target.search = here.search
+    target.hash = here.hash
+    location.replace(target.href)
+  })()
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Alexey Kuznetsov — Engineering Project Manager | alexei.systems</title>
-  <meta name="description" content="Engineering project manager Alexey Kuznetsov. Oil pipelines and pumping stations, the launch of Fiollo Home, audio plug-ins and electronic music as vhf_.">
+  <title>Alexei Kuznetsov — Chief Project Engineer | alexei.systems</title>
+  <meta name="description" content="Alexei Kuznetsov, Chief Project Engineer. Industrial facilities, pipelines and pumping stations, Fiollo Home, audio plug-ins and electronic music as vhf_.">
   <meta name="theme-color" content="#0c0e10">
   <link rel="canonical" href="https://alexei.systems/">
   <link rel="alternate" hreflang="en" href="https://alexei.systems/">
@@ -12,19 +26,19 @@
   <link rel="alternate" hreflang="x-default" href="https://alexei.systems/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="Alexey Kuznetsov — Engineering Project Manager | alexei.systems">
-  <meta property="og:description" content="Engineering project manager Alexey Kuznetsov. Oil pipelines and pumping stations, the launch of Fiollo Home, audio plug-ins and electronic music as vhf_.">
+  <meta property="og:title" content="Alexei Kuznetsov — Chief Project Engineer | alexei.systems">
+  <meta property="og:description" content="Alexei Kuznetsov, Chief Project Engineer. Industrial facilities, pipelines and pumping stations, Fiollo Home, audio plug-ins and electronic music as vhf_.">
   <meta property="og:url" content="https://alexei.systems/">
   <meta property="og:image" content="https://alexei.systems/assets/cover-en.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Alexey Kuznetsov · Engineering Project Manager">
+  <meta property="og:image:alt" content="Alexei Kuznetsov · Chief Project Engineer">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg?v=68e6a99023" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=58cda485aa">
+  <link rel="stylesheet" href="styles.css?v=c4f69a4d81">
 
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfilePage","url":"https://alexei.systems/","mainEntity":{"@type":"Person","@id":"https://alexei.systems/#alexey","name":"Alexey Kuznetsov","jobTitle":"Engineering Project Manager","url":"https://alexei.systems/","email":"alexeiugntu@gmail.com","alumniOf":{"@type":"CollegeOrUniversity","name":"Ufa State Petroleum Technological University"}}}</script>
-  <script defer src="script.js?v=3836952784"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfilePage","url":"https://alexei.systems/","mainEntity":{"@type":"Person","@id":"https://alexei.systems/#alexei","name":"Alexei Kuznetsov","jobTitle":"Chief Project Engineer","url":"https://alexei.systems/","email":"alexeiugntu@gmail.com","alumniOf":{"@type":"CollegeOrUniversity","name":"Ufa State Petroleum Technological University"}}}</script>
+  <script defer src="script.js?v=1bb39c7af7"></script>
 
 </head>
 <body id="top">
@@ -40,10 +54,10 @@
   <section class="hero" aria-labelledby="name">
     <div class="wrap">
       <div class="hero-copy">
-        <p class="label role">Engineering Project Manager</p>
-        <h1 id="name">Alexey<br>Kuznetsov<span class="accent">.</span></h1>
-        <p class="lead">I lead oil &amp; gas infrastructure projects and build audio tools for musicians.</p>
-        <div class="actions"><a class="btn primary" href="#projects">View projects <svg class="icon i-down" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a><a class="btn outline" href="cv.pdf" download="Alexey-Kuznetsov-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download CV</a></div>
+        <p class="label role">Chief Project Engineer</p>
+        <h1 id="name">Alexei<br>Kuznetsov<span class="accent">.</span></h1>
+        <p class="lead">I lead engineering projects in oil and gas and build audio tools for musicians.</p>
+        <div class="actions"><a class="btn primary" href="#projects">View projects <svg class="icon i-down" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a><a class="btn outline" href="cv.pdf" download="Alexei-Kuznetsov-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download CV</a></div>
       </div>
       <figure class="drawing" aria-label="Engineering and sound illustrations" tabindex="0">
         <div class="plate">
@@ -74,20 +88,21 @@
       <h2>Selected projects</h2>
       <div class="filters js" role="group" aria-label="Filter projects"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="engineering" aria-pressed="false">Engineering</button><button type="button" data-filter="audio" aria-pressed="false">Music tech</button><button type="button" data-filter="creative" aria-pressed="false">Creative</button></div>
     </div>
-    <div class="grid"><details class="project" data-group="engineering" id="pipelines">
+    <div class="grid"><details class="project" data-group="engineering" id="kazankompressormash">
     <summary>
-      <span class="cover"><img src="assets/routes.svg" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="cover"><img src="assets/compressor.svg" alt="" loading="lazy" width="800" height="480"></span>
       <span class="project-copy">
-        <span class="label">Engineering</span>
-        <span class="project-title">ESPO & Zapolyarye–Purpe<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
-        <span class="summary">Oil pipeline operations and maintenance</span>
+        <span class="label">Engineering / Both projects delivered</span>
+        <span class="project-title">Kazankompressormash<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Two projects for the Zelenodolsk test facility</span>
       </span>
     </summary>
     <article>
-      <span class="label">Engineering</span>
-      <h3 id="title-pipelines">ESPO & Zapolyarye–Purpe</h3>
-      <p class="intro">I first worked on a pipeline as a mechanic in Yakutia. By the time I joined the Zapolyarye–Purpe project, I was responsible for planning maintenance as chief mechanical engineer.</p>
-      <div class="entry"><h4>Eastern Siberia–Pacific Ocean</h4><p>I repaired pumping equipment, then led a maintenance crew and eventually ran the maintenance section. I coordinated repairs and checked the equipment before it went back into service.</p></div><div class="entry"><h4>Zapolyarye–Purpe</h4><p>At Transneft Siberia I assessed the condition of mechanical equipment, planned repairs, allocated spare parts and took part in acceptance tests.</p></div>
+      <span class="label">Chief Project Engineer</span>
+      <h3 id="title-kazankompressormash">Kazankompressormash</h3>
+      <p class="project-status">Both projects delivered</p>
+      <p class="intro">The Kazankompressormash test facility in Zelenodolsk needed a methane supply for its gas ring. I led the design team on two related projects, from the initial design documents through to the detailed drawings.</p>
+      <div class="entry"><h4>Gas distribution network</h4><p>We designed the network that brings methane to the test facility. I coordinated the technical decisions across the design disciplines.</p></div><div class="entry"><h4>Upgrade of the existing gas system</h4><p>We adapted the existing gas ring to receive methane. I checked the connection details against the drawings for the new distribution network.</p></div>
 
 
     </article>
@@ -104,6 +119,7 @@
     <article>
       <span class="label">Creative</span>
       <h3 id="title-fiollo-home">Fiollo Home</h3>
+
       <p class="intro">I helped open a recording studio in Kazan. My job was to get the team ready for its first sessions and make it easy for clients to book the right service.</p>
       <div class="entry"><h4>Studio launch</h4><p>I coordinated the launch and worked with the team through its first year. Together we defined what artists could book, from a vocal session to mixing and mastering.</p></div><div class="entry"><h4>From studio to website</h4><p>I built the studio website around those services. Today musicians can also use it to check a mix, sketch a bassline or train their ear.</p></div>
 
@@ -122,44 +138,47 @@
     <article>
       <span class="label">Music tech</span>
       <h3 id="title-fiollo-phase">Fiollo Phase</h3>
+
       <p class="intro">A kick and a bass line can sound full on their own and thin when played together. I built Fiollo Phase to let producers see where the signals cancel and hear what changes when they adjust the phase.</p>
       <div class="entry"><h4>Inside the plug-in</h4><p>The VST3 plug-in runs on the bass track. It takes the kick as a sidechain input, compares the waveforms and lets you adjust the bass against the kick in your session.</p></div><div class="entry"><h4>How I test it</h4><p>I switch between the original and processed bass in Ableton Live. I listen for changes in the attack, check peak levels and compare the combined low end.</p></div>
       <img class="shot" src="assets/phase.webp" loading="lazy" width="1456" height="1410" alt="Fiollo Phase plug-in showing kick and bass waveforms">
       <div class="actions"><a class="btn primary" href="https://fiollohome.ru/plugins/fiollo-phase" target="_blank" rel="noopener">Explore Fiollo Phase <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div>
     </article>
   </details>
-<details class="project" data-group="engineering" id="facilities">
+<details class="project" data-group="engineering" id="tatburneft">
     <summary>
-      <span class="cover"><img src="assets/station.svg" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="cover"><img src="assets/workshops.svg" alt="" loading="lazy" width="800" height="480"></span>
       <span class="project-copy">
-        <span class="label">Engineering</span>
-        <span class="project-title">Station upgrades<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
-        <span class="summary">Equipment replacement and site supervision</span>
+        <span class="label">Engineering / Detailed design in progress</span>
+        <span class="project-title">Tatburneft Production Base<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Workshops, warehouses and site utilities for Tatneft</span>
       </span>
     </summary>
     <article>
-      <span class="label">Engineering</span>
-      <h3 id="title-facilities">Station upgrades</h3>
-      <p class="intro">On an operating pumping station, a new pump has to fit the existing pipework, power supply and maintenance schedule. I worked with designers, contractors and station crews to bring those requirements together.</p>
-      <div class="entry"><h4>Transneft pumping stations</h4><p>My work covered pumps, oil systems, filters, transformers and process piping. I checked construction against the design and worked with contractors to resolve discrepancies on site.</p></div><div class="entry"><h4>Other industrial facilities</h4><p>I also contributed to engineering coordination for the Tatburneft production base, a Kazankompressormash test stand and a methane connection to the Zelenodolsk gas ring.</p></div>
+      <span class="label">Chief Project Engineer</span>
+      <h3 id="title-tatburneft">Tatburneft Production Base</h3>
+      <p class="project-status">Detailed design in progress</p>
+      <p class="intro">I lead the design of the Tatburneft production base for Tatneft. The site brings together repair workshops, a drill pipe logistics facility, warehouses and staff buildings.</p>
+      <div class="entry"><h4>Design documentation delivered</h4><p>I coordinated the building layouts with the site plan and utility networks. We completed the design documentation and handed it over to Tatneft.</p></div><div class="entry"><h4>Detailed design</h4><p>We are preparing the construction drawings for each building. I coordinate the mechanical, electrical and controls teams, including the interfaces between ventilation, power supply and fire alarms.</p></div>
 
 
     </article>
   </details>
-<details class="project" data-group="audio" id="fiollo-tools">
+<details class="project" data-group="engineering" id="reagents">
     <summary>
-      <span class="cover"><img src="assets/synth.webp" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="cover"><img src="assets/reagents.svg" alt="" loading="lazy" width="800" height="480"></span>
       <span class="project-copy">
-        <span class="label">Music tech</span>
-        <span class="project-title">Fiollo music tools<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
-        <span class="summary">Web apps and devices for Ableton Live</span>
+        <span class="label">Engineering / Phase 2 in design</span>
+        <span class="project-title">Oilfield chemicals<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Upgrading a plant that supplies oil producers and refineries</span>
       </span>
     </summary>
     <article>
-      <span class="label">Music tech</span>
-      <h3 id="title-fiollo-tools">Fiollo music tools</h3>
-      <p class="intro">Some of my tools started with questions I kept asking in the studio. How loud is this master? How long should the reverb tail last at this tempo?</p>
-      <div class="entry"><h4><a href="https://fiollohome.ru/analyser" target="_blank" rel="noopener">Fiollo Audio Analyzer <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Check loudness in LUFS, True Peak, spectrum and metadata locally in your browser.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/plugins/fiollo-tempo-reverbs" target="_blank" rel="noopener">Fiollo Tempo Reverbs <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>A Max for Live device that sets up three reverbs to follow the tempo of a Live Set.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/acid-editor" target="_blank" rel="noopener">Fiollo Acid Editor <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Arrange a bass sequence, export MIDI or transfer patterns to a Behringer TD-3 over USB.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/ear-training" target="_blank" rel="noopener">Ear training <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Choose a note range and practise only the intervals you find difficult.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/ai-music-generator" target="_blank" rel="noopener">AI music demos <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Turn a short description into a vocal or instrumental demo on the studio website.</p></div>
+      <span class="label">Chief Project Engineer</span>
+      <h3 id="title-reagents">Oilfield chemicals</h3>
+      <p class="project-status">Phase 2 in design</p>
+      <p class="intro">I lead the design team for the second phase of an upgrade to a plant that makes chemical reagents for oil production and refining.</p>
+      <div class="entry"><h4>Working with an existing plant</h4><p>The team is defining which parts of the existing plant will remain in service and what needs to change. I coordinate the process layout with the equipment and piping designers.</p></div><div class="entry"><h4>Equipment specifications</h4><p>I review how changes to the process design affect the drawings and equipment data sheets across disciplines.</p></div>
 
 
     </article>
@@ -176,39 +195,102 @@
     <article>
       <span class="label">Creative</span>
       <h3 id="title-vhf">vhf_</h3>
+
       <p class="intro">I make electronic music as vhf_. I like to put a soft, unhurried melody over a beat that keeps changing direction.</p>
       <div class="entry"><h4>Still Somewhere · 15 January 2027</h4><p>In Foldback, the drums carry the tune. On the title track, a wordless voice takes over. By the last track, Before It Fades, the beat has fallen away and only the long, shifting chords remain.</p></div>
 
       <div class="actions"><a class="btn primary" href="vhf/index.html#archive" >Listen to previews <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a class="btn outline" href="https://open.spotify.com/artist/4Fh0PBMghkWFVXM8ILanPP" target="_blank" rel="noopener">Spotify <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div>
     </article>
+  </details>
+<details class="project" data-group="engineering" id="pipelines">
+    <summary>
+      <span class="cover"><img src="assets/routes.svg" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="project-copy">
+        <span class="label">Engineering</span>
+        <span class="project-title">ESPO & Zapolyarye–Purpe<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Oil pipeline operations and maintenance</span>
+      </span>
+    </summary>
+    <article>
+      <span class="label">Engineering</span>
+      <h3 id="title-pipelines">ESPO & Zapolyarye–Purpe</h3>
+
+      <p class="intro">I first worked on a pipeline as a mechanic in Yakutia. By the time I joined the Zapolyarye–Purpe project, I was responsible for planning maintenance as chief mechanical engineer.</p>
+      <div class="entry"><h4>Eastern Siberia–Pacific Ocean</h4><p>I repaired pumping equipment, then led a maintenance crew and eventually ran the maintenance section. I coordinated repairs and checked the equipment before it went back into service.</p></div><div class="entry"><h4>Zapolyarye–Purpe</h4><p>At Transneft Siberia I assessed the condition of mechanical equipment, planned repairs, allocated spare parts and took part in acceptance tests.</p></div>
+
+
+    </article>
+  </details>
+<details class="project" data-group="audio" id="fiollo-tools">
+    <summary>
+      <span class="cover"><img src="assets/synth.webp" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="project-copy">
+        <span class="label">Music tech</span>
+        <span class="project-title">Fiollo music tools<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Web apps and devices for Ableton Live</span>
+      </span>
+    </summary>
+    <article>
+      <span class="label">Music tech</span>
+      <h3 id="title-fiollo-tools">Fiollo music tools</h3>
+
+      <p class="intro">Some of my tools started with questions I kept asking in the studio. How loud is this master? How long should the reverb tail last at this tempo?</p>
+      <div class="entry"><h4><a href="https://fiollohome.ru/analyser" target="_blank" rel="noopener">Fiollo Audio Analyzer <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Check loudness in LUFS, True Peak, spectrum and metadata locally in your browser.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/plugins/fiollo-tempo-reverbs" target="_blank" rel="noopener">Fiollo Tempo Reverbs <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>A Max for Live device that sets up three reverbs to follow the tempo of a Live Set.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/acid-editor" target="_blank" rel="noopener">Fiollo Acid Editor <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Arrange a bass sequence, export MIDI or transfer patterns to a Behringer TD-3 over USB.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/ear-training" target="_blank" rel="noopener">Ear training <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Choose a note range and practise only the intervals you find difficult.</p></div><div class="entry"><h4><a href="https://fiollohome.ru/ai-music-generator" target="_blank" rel="noopener">AI music demos <svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></h4><p>Turn a short description into a vocal or instrumental demo on the studio website.</p></div>
+
+
+    </article>
+  </details>
+<details class="project" data-group="engineering" id="facilities">
+    <summary>
+      <span class="cover"><img src="assets/station.svg" alt="" loading="lazy" width="800" height="480"></span>
+      <span class="project-copy">
+        <span class="label">Engineering</span>
+        <span class="project-title">Station upgrades<svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></span>
+        <span class="summary">Equipment replacement and site supervision</span>
+      </span>
+    </summary>
+    <article>
+      <span class="label">Engineering</span>
+      <h3 id="title-facilities">Station upgrades</h3>
+
+      <p class="intro">On an operating pumping station, a new pump has to fit the existing pipework, power supply and maintenance schedule. I worked with designers, contractors and station crews to bring those requirements together.</p>
+      <div class="entry"><h4>Transneft pumping stations</h4><p>My work covered the replacement of pumps, oil systems, filters, transformers and process piping at operating oil pumping stations.</p></div><div class="entry"><h4>Design supervision</h4><p>I led the team that checked the installation against the design. When site conditions differed from the drawings, we worked with the designers and contractors to agree on a solution.</p></div>
+
+
+    </article>
   </details></div>
-    <div class="portfolio"><a href="portfolio.pdf" download="Alexey-Kuznetsov-Portfolio-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Download project portfolio <span>PDF</span></a></div>
+    <div class="portfolio"><a href="portfolio.pdf" download="Alexei-Kuznetsov-Portfolio-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Download project portfolio <span>PDF</span></a></div>
     <dialog id="detail"><div class="paper"><button class="circle dismiss" type="button" aria-label="Close project"><svg class="icon i-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><div class="contents"></div></div></dialog>
   </section>
   <section class="wrap section split" id="experience">
     <div class="section-heading"><h2>Experience</h2>
       <p>Since 2008, I’ve worked on more than 100 projects to upgrade equipment and engineering systems.</p>
-      <a class="btn outline" href="cv.pdf" download="Alexey-Kuznetsov-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download CV</a>
+      <a class="btn outline" href="cv.pdf" download="Alexei-Kuznetsov-EN.pdf"><svg class="icon i-download" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download CV</a>
     </div>
     <div class="history"><details name="jobs" open>
       <summary><span class="label">2025 — present</span><span class="history-title">Chief Project Engineer</span><span>NeftePromProject</span><svg class="icon i-more" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></summary>
       <p>I lead design and survey teams, set the scope for subcontractors and present our technical decisions to reviewers. During construction, I organise site supervision.</p>
+      <ul class="job-projects"><li><a href="#kazankompressormash"><span>Kazankompressormash</span><small>Both projects delivered</small><svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></li><li><a href="#tatburneft"><span>Tatburneft Production Base</span><small>Detailed design in progress</small><svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></li><li><a href="#reagents"><span>Oilfield chemicals</span><small>Phase 2 in design</small><svg class="icon i-out" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></li></ul>
     </details>
 <details name="jobs">
       <summary><span class="label">2017 — 2022</span><span class="history-title">Design Supervision Team Lead</span><span>Giprotruboprovod</span><svg class="icon i-more" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></summary>
       <p>I led the team that checked construction against approved designs and resolved issues with contractors on site.</p>
+
     </details>
 <details name="jobs">
       <summary><span class="label">2013 — 2017</span><span class="history-title">Chief Mechanical Engineer</span><span>Transneft Siberia · MELIUS</span><svg class="icon i-more" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></summary>
       <p>I planned maintenance and acceptance tests for pipeline equipment. At MELIUS I went on to coordinate the design and installation of fire suppression systems.</p>
+
     </details>
 <details name="jobs">
       <summary><span class="label">2011 — 2013</span><span class="history-title">Oil Pumping Station Manager</span><span>Uralsibnefteprovod</span><svg class="icon i-more" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></summary>
       <p>After serving as deputy manager at Yurgamysh, I managed the Medvedskoye station. I oversaw operations, contractor work and equipment tests after repairs.</p>
+
     </details>
 <details name="jobs">
       <summary><span class="label">2008 — 2011</span><span class="history-title">Mechanical maintenance</span><span>Transneft Group</span><svg class="icon i-more" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></summary>
       <p>I started as a maintenance technician in Yakutia, became a foreman and then led a maintenance section. I later worked as a mechanical engineer in Bashkortostan.</p>
+
     </details></div>
   </section>
   <section class="wrap section split" id="about">
@@ -228,6 +310,6 @@
     <span class="copy-status" role="status"></span>
   </div></section>
 </main>
-<footer><div class="wrap"><a class="brand" href="#top"><svg class="logo" width="40" height="34" viewBox="0 0 40 34" aria-hidden="true"><path fill="#ff672e" d="M0 32 16 2h8L8 32zm12 0L26 6l14 26h-8l-6-12-6 12z"/></svg>alexei.systems</a><span>© 2026 Alexey Kuznetsov</span><a class="to-top" href="#top">Back to top <svg class="icon i-up" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a></div></footer>
+<footer><div class="wrap"><a class="brand" href="#top"><svg class="logo" width="40" height="34" viewBox="0 0 40 34" aria-hidden="true"><path fill="#ff672e" d="M0 32 16 2h8L8 32zm12 0L26 6l14 26h-8l-6-12-6 12z"/></svg>alexei.systems</a><span>© 2026 Alexei Kuznetsov</span><a class="to-top" href="#top">Back to top <svg class="icon i-up" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a></div></footer>
 </body>
 </html>

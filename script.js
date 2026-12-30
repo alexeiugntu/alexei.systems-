@@ -33,7 +33,17 @@
   matchMedia('(max-width:850px)').addEventListener('change', () => setMenu(false))
   // Keep the relative links directly usable from the downloaded folder as well.
   if (/^https?:$/.test(location.protocol)) {
-    all('a[href*="index.html"]').forEach(a => a.href = a.href.replace(/index\.html(?=#|$)/, ''))
+    // Keep an explicit English choice across pages without writing a cookie.
+    const english = new URL(location.href).searchParams.get('lang') === 'en'
+    const preferRussian = /^ru(?:[-_]|$)/i.test(navigator.language || navigator.languages?.[0] || '')
+    all('a[href*="index.html"]').forEach(a => {
+      const url = new URL(a.href)
+      url.pathname = url.pathname.replace(/index\.html$/, '')
+      if ((a === lang && ru && preferRussian) || (a !== lang && !ru && english)) {
+        url.searchParams.set('lang', 'en')
+      }
+      a.href = url.href
+    })
   } else if (location.protocol === 'file:') {
     all('a[download]').forEach(a => { a.target = '_blank'; a.rel = 'noopener' })
   }
