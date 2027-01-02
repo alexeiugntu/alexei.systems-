@@ -268,8 +268,12 @@ html:not(.fm-enabled) .receiver { display: none }
   font: 520 clamp(34px, 5vw, 56px)/1.07 Inter,sans-serif;
   letter-spacing: -.05em; margin: 0;
 }
-.invitation p { color: var(--muted); font-size: 17px; line-height: 1.52 }
+.invitation p { color: var(--muted); font-size: 17px; line-height: 1.52; text-wrap: pretty }
 .invitation p:empty { display: none }
 .invitation .label { font-size: 15px; letter-spacing: 0; text-transform: lowercase }
 .invitation button { margin-top: 6px }
 button.station-row { width: 100%; text-align: left }
+.receiver[data-tuning] #dial-help { color: var(--accent) }
+.receiver[data-tuning] .wave { opacity: .48 }
+.receiver[data-tuning] .listen,
+.receiving:has(.receiver[data-tuning]) .station-row[data-playing] .row-control { outline: 1px solid var(--accent); outline-offset: 4px }

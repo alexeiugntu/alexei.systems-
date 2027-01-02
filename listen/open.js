@@ -193,6 +193,7 @@
       this.open()
       this.target = index
       this.clearSignal(.105)
+      this.onPlaying?.(index)
     }
     clearSignal(seconds) {
       const now = this.ctx.currentTime
@@ -243,6 +244,7 @@
           this.clearSignal(soft ? .115 : offset>0 ? .013 : .003)
         }
         node.start(now,offset,Math.min(buffer.duration,this.tracks[index].duration)-offset)
+        if (!this.motion) this.onPlaying?.(index)
       } catch (e) {
         if (epoch===this.epoch) this.fail(e)
       }
@@ -314,6 +316,37 @@ function mountReceiver(options) {
   let centers = [], focusIndex = 1, prefetched = -1
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let pointer = 1, tipFrame = 0
+  const help = get('#dial-help')
+  const instructions = help.textContent
+  let loadingTimer, aheadTimer
+
+  function loading(active) {
+    clearTimeout(loadingTimer)
+    if (!pane.toggleAttribute('data-tuning',active)) {
+      help.textContent = instructions
+      return
+    }
+    help.textContent = t('Tuning in…','Идёт настройка…')
+    announce.textContent = help.textContent
+  }
+  function preloadNext(index) {
+    if (prefetched===index || (index===tracks.length-1 && !loop)) return
+    prefetched = index
+    radio.prefetch((index+1)%tracks.length)
+  }
+  // Loading over a mobile connection can take longer than the last two seconds
+  // of a track. Wait until the listener settles on a station, then buffer one
+  // successor. The timer also works when the tab's animation frames are paused.
+  if (readClip) radio.onPlaying = index => {
+    const wasWaiting = pane.hasAttribute('data-tuning')
+    loading(false)
+    if (wasWaiting) announce.textContent = t('Playing','В эфире')+' · '+tracks[index].station
+    clearTimeout(aheadTimer)
+    const epoch = radio.epoch
+    aheadTimer = setTimeout(()=>{
+      if (wantsAudio && !movement?.drag && radio.epoch===epoch && radio.voice?.index===index) preloadNext(index)
+    },750)
+  }
 
   function measure() {
     const box = dial.getBoundingClientRect()
@@ -399,14 +432,15 @@ function mountReceiver(options) {
     const time = radio.position(item) ?? pausedAt
     paint(time)
     if (wantsAudio) {
-      if (!movement && tracks[item].duration-time < 2 && prefetched!==item) {
-        prefetched = item
-        radio.prefetch((item+1)%tracks.length)
-      }
+      if (!movement && tracks[item].duration-time < 2) preloadNext(item)
       progressFrame = requestAnimationFrame(update)
     }
   }
   function controls(speak=true) {
+    if (readClip && (!wantsAudio || movement?.drag)) {
+      loading(false)
+      clearTimeout(aheadTimer)
+    }
     const action = wantsAudio ? t('Pause','Пауза') : t('Play','Слушать')
     const track = tracks[lastShown]
     pane.toggleAttribute('data-playing',wantsAudio)
@@ -444,6 +478,13 @@ function mountReceiver(options) {
     alert.hidden = true
     wantsAudio = true
     prefetched = -1
+    if (readClip) {
+      loading(false)
+      clearTimeout(aheadTimer)
+      loadingTimer = setTimeout(()=> {
+        if (wantsAudio && !movement?.drag && selected===index && radio.loading===radio.epoch) loading(true)
+      },320)
+    }
     show(index)
     glide(index,wasPilot)
     try {
@@ -497,6 +538,7 @@ function mountReceiver(options) {
   repeat.addEventListener('click',()=>{
     loop = !loop
     repeat.setAttribute('aria-pressed', String(loop))
+    if (readClip && loop && wantsAudio && radio.voice?.index===tracks.length-1) preloadNext(tracks.length-1)
   })
   rows.forEach((row,index)=>{
     row.setAttribute('role','button')
@@ -657,7 +699,7 @@ const details = notice.querySelector('p')
 const missing = () => {
   notice.dataset.state = 'locked'
   heading.textContent = translate('Private link', 'Закрытая ссылка')
-  details.textContent = translate('Open the complete link you received, including everything after the # sign.', 'Откройте ссылку целиком, включая все символы после знака #.')
+  details.textContent = translate('Open the full link, including the key after\u00a0#.', 'Откройте ссылку целиком, включая ключ после знака\u00a0#.')
 }
 const unavailable = () => {
   notice.dataset.state = 'unavailable'
@@ -736,18 +778,30 @@ async function unlock() {
   heading.textContent = translate('Opening…','Открываем…')
   const key = await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])
   raw.fill(0)
+  // Keep the small ciphertexts for this visit. A decoded AudioBuffer can be
+  // evicted after three stations without a second trip across the network.
+  const cache = new Map()
+  async function download(name) {
+    const controller = new AbortController()
+    const timeout = setTimeout(()=>controller.abort(),45000)
+    try {
+      const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', cache:'force-cache'})
+      if (!result.ok) throw Error('Missing asset')
+      return new Uint8Array(await result.arrayBuffer())
+    } finally {clearTimeout(timeout)}
+  }
   async function read(name,label) {
     if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
-    const controller = new AbortController()
-    const timeout = setTimeout(()=>controller.abort(),30000)
+    if (!cache.has(name)) cache.set(name,download(name))
     try {
-      const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer'})
-      if (!result.ok) throw Error('Missing asset')
-      const bytes = new Uint8Array(await result.arrayBuffer())
+      const bytes = await cache.get(name)
       const params = {name:'AES-GCM',iv:bytes.subarray(0,12),tagLength:128,
         additionalData:new TextEncoder().encode('alexei.systems/listen/v1/'+label)}
       return await crypto.subtle.decrypt(params,key,bytes.subarray(12))
-    } finally {clearTimeout(timeout)}
+    } catch (error) {
+      cache.delete(name)
+      throw error
+    }
   }
   const pack = JSON.parse(new TextDecoder().decode(await read('facaf5717f0a1d76b432676a.bin','page')))
   const page = pack[language]
