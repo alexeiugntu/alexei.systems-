@@ -106,7 +106,7 @@
   }
 
 
-    const packet=JSON.parse(new TextDecoder().decode(await read('f5c138104169f75195504f68.bin','page')))
+    const packet=JSON.parse(new TextDecoder().decode(await read('3e1d68f8a0190fa289c67e2b.bin','page')))
     if(location.hash!=='#'+token) return
     const records=packet.tracks
     const assets={
@@ -120,7 +120,7 @@
           controller.abort()
         }
       },
-      block:(i,j)=>read(records[i].parts[j].name,'song/'+i+'/'+j),
+      block:(i,j)=>read(records[i].parts[j].name,'song/'+i+'/'+records[i].parts[j].slot),
       async part(i,j){
         const full=await assets.block(i,j)
         return records[i].parts[j].cut ? full.slice(records[i].parts[j].cut):full
