@@ -274,9 +274,339 @@
 })()
 
 ;
+// The album is played directly by a single native media element. Its output
+// never passes through a Web Audio filter or a potentially suspended context.
+// Only the short-lived sound of manual tuning uses the FM synthesizer.
+class AlbumRadio {
+  constructor(tracks,stream,onEnd,onError) {
+    this.tracks=tracks
+    this.stream=stream
+    this.onEnd=onEnd
+    this.onError=onError
+    this.media=document.querySelector('audio.broadcast')
+    this.media.disableRemotePlayback=true
+    this.epoch=0
+    this.target=-1
+    this.amp=1
+    this.volume=.7
+    this.muted=false
+    this.saving=navigator.connection?.saveData || /2g$/.test(navigator.connection?.effectiveType||'')
+    this.ahead=this.saving ? 23 : 66
+    this.mime='audio/mpeg'
+    this.MSE=[window.MediaSource,window.ManagedMediaSource].find(m=>m?.isTypeSupported?.(this.mime))
+    this.volumeControls()
+    const audio=this.media
+    audio.addEventListener('playing',()=>this.playing())
+    audio.addEventListener('waiting',()=>{
+      if (this.active && !audio.paused && !audio.ended) this.waiting()
+    })
+    audio.addEventListener('timeupdate',()=>this.advance())
+    audio.addEventListener('ended',()=>{
+      if (!this.session?.ready || !this.valid(this.session) || !audio.ended) return
+      const {index}=this.session
+      this.active=false
+      this.onEnd(index)
+    })
+    audio.addEventListener('pause',()=>{
+      // A pause from the system media controls is a real pause. Ignore the
+      // previous source's trailing event when a new track has already started.
+      if (this.session?.started && this.valid(this.session) && audio.paused && !audio.ended && !audio.error)
+        this.onPause?.()
+    })
+    audio.addEventListener('error',()=>{
+      if (this.active && audio.error && this.session) this.recover(this.session,audio.error)
+    })
+  }
+  volumeControls() {
+    const input=document.querySelector('.volume')
+    const button=document.querySelector('.speaker')
+    const ru=document.documentElement.lang==='ru'
+    // Some mobile browsers always delegate volume to the hardware buttons.
+    try { this.media.volume=this.volume } catch {}
+    this.adjustable=Math.abs(this.media.volume-this.volume)<.001
+    if (!this.adjustable) {
+      this.volume=1
+      input.hidden=true
+    }
+    const show=()=>{
+      const quiet=this.muted || !this.volume
+      input.value=quiet ? '0' : String(Math.round(this.volume*100))
+      input.setAttribute('aria-valuetext',input.value+'%')
+      input.style.setProperty('--level',input.value+'%')
+      button.setAttribute('aria-pressed',String(quiet))
+      button.title=quiet ? (ru?'Включить звук':'Unmute') : (ru?'Выключить звук':'Mute')
+      button.setAttribute('aria-label',button.title)
+      this.setLevel(this.amp)
+    }
+    input.addEventListener('input',()=>{
+      this.volume=Number(input.value)/100
+      this.muted=this.volume===0
+      show()
+    })
+    button.addEventListener('click',()=>{
+      this.muted=!this.muted
+      if (!this.muted && !this.volume) this.volume=this.adjustable ? .7 : 1
+      show()
+    })
+    show()
+  }
+  setLevel(gain) {
+    this.amp=gain
+    this.media.muted=this.muted || gain===0
+    if (this.adjustable) this.media.volume=gain*this.volume
+    if (this.fx?.mix) this.fx.mix.gain.value=this.muted ? 0 : this.volume*.88
+  }
+  ramp(gain,ms) {
+    cancelAnimationFrame(this.fadeFrame)
+    clearTimeout(this.fadeEnd)
+    if (!this.adjustable || document.hidden || !ms) return this.setLevel(gain)
+    const start=performance.now(),from=this.amp
+    const frame=now=>{
+      const t=Math.max(0,Math.min(1,(now-start)/ms))
+      this.setLevel(from+t*(gain-from))
+      if(t<1)this.fadeFrame=requestAnimationFrame(frame)
+    }
+    this.fadeFrame=requestAnimationFrame(frame)
+    // Animation frames can cease when a visitor switches tabs mid-tune.
+    this.fadeEnd=setTimeout(()=>{
+      cancelAnimationFrame(this.fadeFrame)
+      this.setLevel(gain)
+    },ms+60)
+  }
+  effect() {
+    if (!(window.AudioContext||window.webkitAudioContext)) return
+    try {
+      if (!this.fx) {
+        this.fx=new window.FMRadio(this.tracks,null,()=>{},()=>{},i=>this.stream.read(i,0))
+      }
+      this.fx.open()
+      this.fx.mix.gain.value=this.muted ? 0 : this.volume*.88
+      return this.fx
+    } catch { return undefined }
+  }
+  waiting() {
+    this.loading=this.epoch
+    this.onWaiting?.()
+  }
+  playing() {
+    const s=this.session
+    if (!s?.ready || !this.valid(s) || this.media.paused || this.media.seeking) return
+    this.loading=null
+    if (!s.started) {
+      s.started=true
+      this.ramp(1,s.soft?105:0)
+    }
+    this.onPlaying?.(s.index)
+  }
+  advance() {
+    const s=this.session
+    if (!s?.ready || !this.valid(s)) return
+    if ((!s.started || this.loading!=null) && !this.media.paused && this.media.readyState>=3) this.playing()
+    if (s.buffer) this.pump(s)
+    const position=this.position(s.index)
+    if (position!=null && s.duration-position<35) this.onApproach?.(s.index)
+  }
+  position(index) {
+    const s=this.session
+    if (!s || s.index!==index || this.dragging) return null
+    if (!s.ready) return s.offset
+    return Math.max(0,Math.min(s.duration,s.base+this.media.currentTime))
+  }
+  prefetch(index) {
+    if (!this.active || !this.tracks[index]) return
+    // Warm just the start of the next recording, never the whole album.
+    this.stream.warm(index,0).catch(()=>{})
+  }
+  valid(s) {
+    return this.session===s && this.active && s.index===this.target
+  }
+  drop() {
+    const old=this.session
+    this.session=null
+    clearTimeout(old?.timer)
+    this.media.pause()
+    if (old?.url) URL.revokeObjectURL(old.url)
+  }
+  stop() {
+    this.epoch++
+    this.active=false
+    this.dragging=false
+    this.loading=null
+    clearTimeout(this.retune)
+    clearTimeout(this.session?.timer)
+    cancelAnimationFrame(this.fadeFrame)
+    clearTimeout(this.fadeEnd)
+    this.media.pause()
+    this.fx?.stop()
+  }
+  drag(index,distance,speed,position) {
+    if (!this.dragging) {
+      this.stop()
+      this.dragging=true
+    }
+    this.target=index
+    this.effect()?.drag(index,distance,speed,position)
+  }
+  lock(index) { this.cue(index,0,'land') }
+  cue(index,offset,style='direct') {
+    const previous=this.target
+    const epoch=++this.epoch
+    this.active=true
+    this.target=index
+    this.dragging=false
+    clearTimeout(this.retune)
+    cancelAnimationFrame(this.fadeFrame)
+    clearTimeout(this.fadeEnd)
+    this.fx?.stop()
+    try { if (navigator.audioSession) navigator.audioSession.type='playback' } catch {}
+    this.waiting()
+    const soft=style==='tune'||style==='land'
+    const s=this.session
+    const audio=this.media
+    if (s?.index===index && s.ready && !audio.error && this.contains(offset)) {
+      if (Math.abs(s.base+audio.currentTime-offset)>.025 || audio.ended) audio.currentTime=offset-s.base
+      this.setLevel(1)
+      this.play(s)
+      this.advance()
+      return
+    }
+    const begin=()=>{
+      if (this.epoch!==epoch || !this.active) return
+      this.openTrack(index,offset,soft,!this.MSE)
+    }
+    if (style==='tune') {
+      const fx=this.effect()
+      fx?.sweep(.108,index-previous)
+      // Fade the outgoing station only when a native play gesture already
+      // succeeded. The very first play() must stay in the user's click event.
+      if (!audio.paused && s?.started && !audio.ended && !document.hidden) {
+        this.ramp(0,70)
+        this.retune=setTimeout(begin,80)
+        return
+      }
+    }
+    begin()
+  }
+  contains(absolute) {
+    const local=absolute-this.session.base
+    const ranges=this.media.buffered
+    if (!this.session.source) return local>=0
+    for(let i=0;i<ranges.length;i++) if(local>=ranges.start(i)-.001 && local<ranges.end(i)-.015) return true
+    return false
+  }
+  openTrack(index,offset,soft,whole) {
+    this.drop()
+    clearTimeout(this.fadeEnd)
+    cancelAnimationFrame(this.fadeFrame)
+    const {parts,duration}=this.stream.records[index]
+    // Keep a little preroll for the MP3 bit reservoir on a distant seek.
+    let first=0
+    if (!whole) while (first+1<parts.length && parts[first+1].at<offset-.16) first++
+    const s=this.session={index,parts,duration,offset,base:parts[first].at,next:first,first,soft,whole}
+    this.setLevel((soft || offset-s.base>.005) && this.adjustable ? .002 : 1)
+    if (whole) {this.file(s);return}
+    const source=s.source=new this.MSE()
+    source.addEventListener('sourceopen',()=>{
+      if (this.session!==s || s.buffer) return
+      try {
+        s.buffer=source.addSourceBuffer(this.mime)
+        source.duration=s.duration-s.base
+        s.buffer.addEventListener('error',()=>this.recover(s,Error('Media segment error')))
+        s.buffer.addEventListener('updateend',()=>{
+          if (this.session!==s) return
+          if (!s.ready) {
+            s.ready=true
+            if (s.offset-s.base>.005) this.media.currentTime=s.offset-s.base
+            if (!this.media.seeking && this.media.readyState>=3) this.playing()
+          }
+          this.pump(s)
+        })
+        this.pump(s)
+      } catch(error) {this.recover(s,error)}
+    })
+    source.addEventListener('startstreaming',()=>this.pump(s))
+    this.media.src=s.url=URL.createObjectURL(source)
+    this.play(s)
+  }
+  play(s) {
+    if (!this.valid(s))return
+    const epoch=this.epoch
+    const result=this.media.play()
+    result?.then(()=>{
+      if (this.valid(s) && epoch===this.epoch && this.media.readyState>=3) this.playing()
+    }).catch(error=>{
+      if (!this.valid(s) || epoch!==this.epoch || error.name==='AbortError') return
+      if (error.name==='NotSupportedError') this.recover(s,error)
+      else this.fail(s,error)
+    })
+  }
+  async pump(s) {
+    if (!this.valid(s)||s.busy||!s.buffer||s.buffer.updating||s.source.readyState!=='open')return
+    const sb=s.buffer
+    try {
+      if (s.next>=s.parts.length) {
+        s.source.endOfStream()
+        return
+      }
+      if (s.source.streaming===false) return
+      const now=this.media.currentTime
+      if (sb.buffered.length && now-sb.buffered.start(0)>92) {
+        sb.remove(0,now-30)
+        return
+      }
+      const j=s.next
+      if (s.parts[j].at-s.base-now>this.ahead) return
+      s.busy=true
+      // Fetch one packet in parallel so that slow connections can fill a
+      // buffer before the short startup packet runs out.
+      if (!this.saving && j+1<s.parts.length) this.stream.warm(s.index,j+1).catch(()=>{})
+      const bytes=await this.stream.read(s.index,j)
+      if (!this.valid(s)) return
+      sb.appendBuffer(bytes)
+      s.next++
+    } catch(error) {
+      if (!this.valid(s))return
+      if (error.name==='QuotaExceededError' && this.media.currentTime>8) {
+        sb.remove(0,this.media.currentTime-5)
+      } else if (error.name==='NotSupportedError') this.recover(s,error)
+      else this.fail(s,error)
+    } finally {s.busy=false}
+  }
+  async file(s) {
+    // Older browsers without an MPEG SourceBuffer can still play a complete
+    // decrypted track with the system decoder. No clear audio is persisted.
+    try {
+      const data=[]
+      for(let j=0;j<s.parts.length;j+=3) {
+        const batch=await Promise.all(s.parts.slice(j,j+3).map((_,k)=>this.stream.read(s.index,j+k)))
+        if (!this.valid(s)) return
+        data.push(...batch)
+      }
+      this.media.src=s.url=URL.createObjectURL(new Blob(data,{type:this.mime}))
+      s.ready=true
+      if (s.offset) this.media.currentTime=s.offset
+      this.play(s)
+    } catch (e) {this.fail(s,e)}
+  }
+  recover(s,error) {
+    if (!this.valid(s))return
+    if (s.whole) return this.fail(s,error)
+    this.MSE=null
+    this.openTrack(s.index,this.position(s.index) || s.offset,false,true)
+  }
+  fail(s,error) {
+    if (!this.valid(s))return
+    const position=this.position(s.index)
+    this.stop()
+    this.drop()
+    this.onError(error,position)
+  }
+}
+
+;
 function mountReceiver(options) {
   'use strict'
-  const {tracks, offline, readClip} = options
+  const {tracks, offline, stream} = options
   const root = document.documentElement
   const get = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
@@ -309,20 +639,21 @@ function mountReceiver(options) {
   const formatted = time => Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
   const canPlay = (window.AudioContext || window.webkitAudioContext) && window.FMRadio
-  if (!canPlay) return // Plain MP3 links still work without Web Audio.
-  const radio = new window.FMRadio(tracks, offline, finish, failed, readClip)
-  let selected = 1, wantsAudio = false, pausedAt = 0, loop = false
+  if (!stream && !canPlay) return // Plain offline links still work without Web Audio.
+  const radio = stream ? new AlbumRadio(tracks,stream,finish,failed) : new window.FMRadio(tracks,offline,finish,failed)
+  let selected = stream?0:1, wantsAudio = false, pausedAt = 0, loop = false
   let lastShown = -1, progressFrame = 0, movement = null
   let centers = [], focusIndex = 1, prefetched = -1
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let pointer = 1, tipFrame = 0
   const help = get('#dial-help')
   const instructions = help.textContent
-  let loadingTimer, aheadTimer
+  let loadingTimer
 
   function loading(active) {
     clearTimeout(loadingTimer)
-    if (!pane.toggleAttribute('data-tuning',active)) {
+    pane.toggleAttribute('data-tuning',active)
+    if (!active) {
       help.textContent = instructions
       return
     }
@@ -334,21 +665,21 @@ function mountReceiver(options) {
     prefetched = index
     radio.prefetch((index+1)%tracks.length)
   }
-  // Loading over a mobile connection can take longer than the last two seconds
-  // of a track. Wait until the listener settles on a station, then buffer one
-  // successor. The timer also works when the tab's animation frames are paused.
-  if (readClip) radio.onPlaying = index => {
-    const wasWaiting = pane.hasAttribute('data-tuning')
-    loading(false)
-    if (wasWaiting) announce.textContent = t('Playing','В эфире')+' · '+tracks[index].station
-    clearTimeout(aheadTimer)
-    const epoch = radio.epoch
-    const stillPlaying = () => wantsAudio && !movement?.drag && radio.epoch===epoch && radio.voice?.index===index
-    aheadTimer = setTimeout(()=>{
-      if (!stillPlaying()) return
-      preloadNext(index)
-      options.bufferAhead?.(index,stillPlaying)
-    },750)
+  if (stream) {
+    radio.onApproach=preloadNext
+    radio.onPause=()=>{if(wantsAudio) pause()}
+    radio.onWaiting=()=>{
+      clearTimeout(loadingTimer)
+      loadingTimer=setTimeout(()=>{
+        if (wantsAudio && !movement?.drag && radio.loading===radio.epoch) loading(true)
+      },320)
+    }
+    radio.onPlaying=index=>{
+      if (index!==selected || !wantsAudio) return
+      const wasWaiting=pane.hasAttribute('data-tuning')
+      loading(false)
+      if (wasWaiting) announce.textContent=t('Playing','В эфире')+' · '+tracks[index].station
+    }
   }
 
   function measure() {
@@ -410,7 +741,7 @@ function mountReceiver(options) {
     get('#signal-shape').setAttribute('d',clip.wave)
     slider.max = clip.duration
     slider.removeAttribute('aria-valuetext')
-    clock[1].textContent = formatted(clip.duration)
+    clock[1].textContent = formatted(Math.round(clip.duration))
     keys.forEach((key,i) => key.setAttribute('aria-pressed',String(i+1===index)))
     rows.forEach((row,i) => {
       if (index===i) row.setAttribute('aria-current','true')
@@ -423,27 +754,24 @@ function mountReceiver(options) {
     const seconds = clamp(time,0,span)
     progress.setAttribute('width',(seconds/span*432).toFixed(2))
     slider.value = seconds
-    const next = formatted(seconds)
+    const next = formatted(seconds>=span-.002?Math.round(span):seconds)
     if (next!==clock[0].textContent || !slider.hasAttribute('aria-valuetext')) {
       clock[0].textContent = next
-      slider.setAttribute('aria-valuetext',next+' / '+formatted(span))
+      slider.setAttribute('aria-valuetext',next+' / '+formatted(Math.round(span)))
     }
   }
   function update() {
     cancelAnimationFrame(progressFrame)
     const item = movement?.drag ? lastShown : selected
     const time = radio.position(item) ?? pausedAt
-    paint(time)
+    if (!seeking) paint(time)
     if (wantsAudio) {
       if (!movement && tracks[item].duration-time < 2) preloadNext(item)
       progressFrame = requestAnimationFrame(update)
     }
   }
   function controls(speak=true) {
-    if (readClip && (!wantsAudio || movement?.drag)) {
-      loading(false)
-      clearTimeout(aheadTimer)
-    }
+    if (stream && (!wantsAudio || movement?.drag)) loading(false)
     const action = wantsAudio ? t('Pause','Пауза') : t('Play','Слушать')
     const track = tracks[lastShown]
     pane.toggleAttribute('data-playing',wantsAudio)
@@ -455,7 +783,7 @@ function mountReceiver(options) {
       row.toggleAttribute('data-playing',playing)
       const {mhz,station,program,duration} = tracks[i]
       row.setAttribute('aria-label', [playing ? action : t('Play','Слушать'),station,
-        mhz && mhz+' MHz',program,formatted(duration)].filter(Boolean).join(' · '))
+        mhz && mhz+' MHz',program,formatted(Math.round(duration))].filter(Boolean).join(' · '))
       row.setAttribute('aria-pressed',String(playing))
     })
     keys.forEach((key,i) => key.tabIndex = focusIndex===i+1 ? 0 : -1)
@@ -463,17 +791,21 @@ function mountReceiver(options) {
       track.station, track.mhz && track.mhz+' MHz', track.program].filter(Boolean).join(' · ')
     update()
   }
-  function failed(error) {
+  function failed(error,position) {
+    if (position!=null) pausedAt=position
     console.warn('Playback',error.message)
     releasePointer()
     wantsAudio = false
     alert.hidden = false
-    alert.textContent = t('Couldn’t play the excerpt. Press play to try again.', 'Не удалось включить фрагмент. Нажмите кнопку воспроизведения ещё раз.')
+    alert.textContent = error.name==='NotAllowedError'
+      ? t('Press play to allow audio in this browser.', 'Нажмите «Слушать», чтобы разрешить звук в браузере.')
+      : t('Playback stopped. Check your connection and press play to resume.', 'Воспроизведение остановилось. Проверьте соединение и нажмите «Слушать».')
     show(selected)
     glide(selected)
     controls(false)
   }
   function start(index,style='direct',time=0) {
+    seeking=false
     const wasPilot = !lastShown
     selected = index
     focusIndex = index || 1
@@ -481,13 +813,7 @@ function mountReceiver(options) {
     alert.hidden = true
     wantsAudio = true
     prefetched = -1
-    if (readClip) {
-      loading(false)
-      clearTimeout(aheadTimer)
-      loadingTimer = setTimeout(()=> {
-        if (wantsAudio && !movement?.drag && selected===index && radio.loading===radio.epoch) loading(true)
-      },320)
-    }
+    if (stream) loading(false)
     show(index)
     glide(index,wasPilot)
     try {
@@ -497,6 +823,7 @@ function mountReceiver(options) {
     } catch (e) { radio.stop(); failed(e) }
   }
   function pause() {
+    seeking=false
     if (movement?.drag) selected = lastShown
     releasePointer()
     pausedAt = radio.position(selected) ?? pausedAt
@@ -520,7 +847,7 @@ function mountReceiver(options) {
   }
   function finish(index) {
     if (index !== selected || !wantsAudio || movement?.drag) return
-    if (index < tracks.length-1) start(index+1,index ? 'tune' : 'direct')
+    if (index < tracks.length-1) start(index+1,!stream && index ? 'tune' : 'direct')
     else if (loop) start(0)
     else {
       wantsAudio = false
@@ -541,7 +868,7 @@ function mountReceiver(options) {
   repeat.addEventListener('click',()=>{
     loop = !loop
     repeat.setAttribute('aria-pressed', String(loop))
-    if (readClip && loop && wantsAudio && radio.voice?.index===tracks.length-1) preloadNext(tracks.length-1)
+    if (stream && loop && wantsAudio && selected===tracks.length-1) preloadNext(tracks.length-1)
   })
   rows.forEach((row,index)=>{
     row.setAttribute('role','button')
@@ -550,15 +877,26 @@ function mountReceiver(options) {
       if (event.key===' ') { event.preventDefault(); if (!event.repeat) choose(index) }
     })
   })
-  slider.addEventListener('input',()=>{
+  let seeking=false
+  function commitSeek() {
     if (movement) return
     const time = +slider.value
+    seeking=false
     if (wantsAudio) {
-      pausedAt = Math.min(time,tracks[selected].duration-.06)
+      pausedAt = Math.min(time,tracks[selected].duration-.08)
       radio.cue(selected,pausedAt,'direct')
     } else pausedAt = time
     paint(time)
+  }
+  slider.addEventListener('input',()=>{
+    if (movement) return
+    if (stream && slider.matches(':active')) {
+      seeking=true
+      paint(+slider.value)
+    } else commitSeek()
   })
+  slider.addEventListener('change',()=>{if (seeking) commitSeek()})
+  slider.addEventListener('pointercancel',()=>{seeking=false})
   slider.addEventListener('keydown',e=>{
     if (!['ArrowLeft','ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
@@ -777,12 +1115,11 @@ async function unlock() {
   if (!/^[\w-]{43}$/.test(token)) return missing()
   const raw = Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),ch=>ch.charCodeAt(0))
   if (btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')!==token) return missing()
-  if (!window.isSecureContext || !window.crypto?.subtle || !(window.AudioContext||window.webkitAudioContext)) return unavailable()
+  if (!window.isSecureContext || !window.crypto?.subtle) return unavailable()
   heading.textContent = translate('Opening…','Открываем…')
   const key = await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])
   raw.fill(0)
-  // Keep the small ciphertexts for this visit. A decoded AudioBuffer can be
-  // evicted after three stations without a second trip across the network.
+  // Bound memory use on phones. Only ciphertext is stored in this short LRU.
   const cache = new Map()
   async function download(name,priority) {
     // Retry transport errors once. A missing file, an invalid link or an
@@ -806,11 +1143,15 @@ async function unlock() {
   }
   function getBytes(name,priority='auto') {
     if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
-    if (!cache.has(name)) cache.set(name,download(name,priority).catch(error=>{
-      cache.delete(name)
+    let promise = cache.get(name)
+    if (promise) cache.delete(name)
+    else promise = download(name,priority).catch(error=>{
+      if (cache.get(name)===promise) cache.delete(name)
       throw error
-    }))
-    return cache.get(name)
+    })
+    cache.set(name,promise)
+    if (cache.size>28) cache.delete(cache.keys().next().value)
+    return promise
   }
   async function read(name,label) {
     const bytes = await getBytes(name)
@@ -823,16 +1164,11 @@ async function unlock() {
       throw error
     }
   }
-  const pack = JSON.parse(new TextDecoder().decode(await read('facaf5717f0a1d76b432676a.bin','page')))
-  async function bufferAhead(index,stillPlaying) {
-    // First join the next clip's existing request, then quietly queue up to
-    // two more encrypted clips in order, without decoding or playing them.
-    const network = navigator.connection
-    if (network?.saveData || /2g$/.test(network?.effectiveType || '')) return
-    for (let i=index+1;i<=index+3 && i<pack.clips.length;i++) {
-      if (!stillPlaying()) return
-      try {await getBytes(pack.clips[i],'low')} catch {return}
-    }
+  const pack = JSON.parse(new TextDecoder().decode(await read('df3f47f9e953b974d92c372d.bin','page')))
+  const stream = {
+    records:pack.records,
+    read:(i,j)=>read(pack.records[i].parts[j].name,'song/'+i+'/'+j),
+    warm:(i,j)=>getBytes(pack.records[i].parts[j].name,'low')
   }
   const page = pack[language]
   const fragment = document.createElement('template')
@@ -847,7 +1183,7 @@ async function unlock() {
   document.title = page.title
   document.body.replaceChildren(content)
   navigation(document.body)
-  mountReceiver({tracks:page.tracks,readClip:i=>read(pack.clips[i],'part/'+i),bufferAhead})
+  mountReceiver({tracks:page.tracks,stream})
 }
 
 addEventListener('hashchange',()=>location.reload())

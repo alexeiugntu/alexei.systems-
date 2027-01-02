@@ -277,3 +277,25 @@ button.station-row { width: 100%; text-align: left }
 .receiver[data-tuning] .wave { opacity: .48 }
 .receiver[data-tuning] .listen,
 .receiving:has(.receiver[data-tuning]) .station-row[data-playing] .row-control { outline: 1px solid var(--accent); outline-offset: 4px }
+.tune-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px }
+.tune-tools #dial-help { margin: 0; text-align: left; text-wrap: pretty; line-height: 1.35 }
+.volume-box { display: flex; flex: none; align-items: center; gap: 2px }
+.speaker { width: 40px; height: 42px; display: grid; place-items: center; color: #cecfc2 }
+.speaker:is(:hover,[aria-pressed=true]) { color: var(--accent) }
+.speaker[aria-pressed=false] .muted, .speaker[aria-pressed=true] .loud { display: none }
+.volume { width: clamp(70px,6.6vw,114px); height: 40px; padding: 0; margin: 0; appearance: none; background: transparent; cursor: pointer; color: var(--accent) }
+.volume::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, currentColor var(--level), #52584e var(--level)); color: var(--accent) }
+.volume::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, currentColor var(--level), #52584e var(--level)); color: var(--accent) }
+.volume::-webkit-slider-thumb { appearance: none; background: var(--accent); border-radius: 50%; width: 11px; height: 11px; margin-top: -4px }
+.volume::-moz-range-thumb { background: var(--accent); border: none; border-radius: 50%; width: 11px; height: 11px }
+.broadcast:not([controls]) { display: none }
+@media(max-width:620px) {
+  .tune-tools { margin-top: 9px; gap: 6px }
+  .tune-tools #dial-help { max-width: 24em }
+  .speaker { width: 34px; height: 44px }
+  .volume { width: clamp(54px,17vw,80px) }
+}
+@media(max-width:370px) {
+  .tune-tools #dial-help { font-size: 11px }
+  .volume-box { gap: 0 }
+}
