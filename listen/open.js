@@ -447,6 +447,9 @@ class AlbumRadio {
     clearTimeout(this.fadeEnd)
     this.media.pause()
     this.fx?.stop()
+    // Pause also stops further network use. Completed segments remain in
+    // the local buffer for resume and rapid switching.
+    this.stream.focus(null)
   }
   drag(index,distance,speed,position) {
     if (!this.dragging) {
@@ -553,6 +556,7 @@ class AlbumRadio {
   }
   async pump(s) {
     if (!this.valid(s)||s.busy||!s.buffer||s.buffer.updating||s.source.readyState!=='open')return
+    const epoch=this.epoch
     const sb=s.buffer
     try {
       if (s.next>=s.parts.length) {
@@ -578,7 +582,9 @@ class AlbumRadio {
       s.next++
     } catch(error) {
       if (!this.valid(s))return
-      if (error.name==='QuotaExceededError' && this.media.currentTime>8) {
+      if (epoch!==this.epoch && error.name==='AbortError') {
+        queueMicrotask(()=>this.pump(s))
+      } else if (error.name==='QuotaExceededError' && this.media.currentTime>8) {
         sb.remove(0,this.media.currentTime-5)
       } else if (error.name==='NotSupportedError') this.recover(s,error)
       else this.fail(s,error)
@@ -1208,10 +1214,10 @@ async function unlock() {
   const pack = JSON.parse(new TextDecoder().decode(await read('df3f47f9e953b974d92c372d.bin','page')))
   const stream = {
     records:pack.records,
-    // Drop old in-flight segments on a skip or a distant seek. Finished
-    // segments stay cached for a switch back. Never cancel the new intro.
+    // Drop unfinished transfers on pause, skip or distant seek. Retain all
+    // complete segments and any active request needed by the next station.
     focus:(i,first,whole=false)=>{
-      const keep=new Set(pack.records[i].parts.slice(first,whole?undefined:first+3).map(p=>p.name))
+      const keep=new Set(i==null ? [] : pack.records[i].parts.slice(first,whole?undefined:first+3).map(p=>p.name))
       for (const [name,controller] of pending) {
         if (keep.has(name)) continue
         pending.delete(name)
