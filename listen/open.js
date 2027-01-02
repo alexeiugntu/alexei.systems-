@@ -1,0 +1,784 @@
+(()=>{
+"use strict"
+;
+// One transport, one noise bus. Only the two gains feed the master.
+// Source material is unchanged. The interference lives entirely in the receiver.
+(() => {
+  'use strict'
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+  function hold(p, now) {
+    if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(now)
+    else {
+      const value = p.value
+      p.cancelScheduledValues(now)
+      p.setValueAtTime(value, now)
+    }
+    return p
+  }
+  function to(p, value, now, seconds) {
+    hold(p, now).linearRampToValueAtTime(value, now + seconds)
+  }
+  function closeNode(node) {
+    if (!node) return
+    node.onended = null
+    node.stop()
+    node.disconnect()
+  }
+
+  // A low, slightly uneven bed of air with short, irregular contact crackles.
+  // A single looping mono buffer keeps rapid changes free of stacked effects.
+  function air(context) {
+    const rate = context.sampleRate
+    const buffer = context.createBuffer(1, Math.floor(3.71 * rate), rate)
+    const data = buffer.getChannelData(0)
+    let slow = 0, burst = 0, level = .65, target = .65
+    for (let n = 0; n < data.length; n++) {
+      if (Math.random() < 26/rate) target = .45 + Math.random()*.55
+      level += (target - level)*.006
+      if (Math.random() < 22/rate) burst = .36 + Math.random()*.55
+      const white = 2*Math.random() - 1
+      slow += .17 * (white - slow)
+      data[n] = (.47*white + .39*slow)*level + white*burst
+      burst *= .978
+    }
+    return buffer
+  }
+
+  class FMRadio {
+    constructor(tracks, offline, onEnd, onError, readClip) {
+      Object.assign(this,{tracks,offline,onEnd,onError,readClip})
+      this.epoch = 0
+      this.target = -1
+      this.cache = new Map()
+      this.pending = new Map()
+    }
+    open() {
+      if (!this.ctx) {
+        const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)()
+        this.mix = ctx.createGain()
+        this.mix.connect(ctx.destination)
+        this.level = ctx.createGain()
+        this.level.gain.value = 0
+        this.tone = ctx.createBiquadFilter()
+        this.tone.type = 'lowpass'
+        this.tone.Q.value = -4
+        this.clear = ctx.sampleRate/2
+        this.tone.frequency.value = this.clear
+        this.tone.connect(this.level).connect(this.mix)
+        this.hiss = ctx.createGain()
+        this.hiss.gain.value = 0
+        this.band = ctx.createBiquadFilter()
+        this.band.type = 'bandpass'
+        this.band.frequency.value = 2500
+        this.band.Q.value = .72
+        this.band.connect(this.hiss).connect(this.mix)
+        this.air = air(ctx)
+      }
+      if (this.ctx.state !== 'running') {
+        const epoch = this.epoch
+        this.ctx.resume().catch(e => { if (epoch===this.epoch) this.fail(e) })
+      }
+    }
+    async bytes(index) {
+      if (this.readClip) return this.readClip(index)
+      if (location.protocol !== 'file:') {
+        const res = await fetch(this.tracks[index].src, {mode:'same-origin'})
+        if (!res.ok) throw Error('Preview '+res.status)
+        return res.arrayBuffer()
+      }
+      if (!this.offlineReady) this.offlineReady = new Promise((resolve,reject) => {
+        const script = document.createElement('script')
+        script.src = this.offline
+        script.onload = () => { resolve(window.vhfExcerpts); delete window.vhfExcerpts; script.remove() }
+        script.onerror = () => { this.offlineReady = null; script.remove(); reject(Error('Local previews unavailable')) }
+        document.head.appendChild(script)
+      })
+      const data = await this.offlineReady
+      if (Uint8Array.fromBase64) return Uint8Array.fromBase64(data[index]).buffer
+      const raw = atob(data[index]), bytes = new Uint8Array(raw.length)
+      for (let k=0;k<raw.length;k++) bytes[k] = raw.charCodeAt(k)
+      return bytes.buffer
+    }
+    decode(i) {
+      if (this.cache.has(i)) {
+        const value = this.cache.get(i)
+        this.cache.delete(i)
+        this.cache.set(i,value)
+        return Promise.resolve(value)
+      }
+      if (!this.pending.has(i)) {
+        const task = this.bytes(i).then(buf => this.ctx.decodeAudioData(buf)).then(decoded => {
+          this.cache.set(i, decoded)
+          if (this.cache.size > 3) this.cache.delete(this.cache.keys().next().value)
+          return decoded
+        }).finally(() => this.pending.delete(i))
+        this.pending.set(i, task)
+      }
+      return this.pending.get(i)
+    }
+    prefetch(index) {
+      if (this.ctx && this.tracks[index]) this.decode(index).catch(() => {})
+    }
+    position(index) {
+      if (!this.voice || this.voice.index !== index) return null
+      return clamp(this.ctx.currentTime - this.voice.start, 0, this.tracks[index].duration)
+    }
+    startAir() {
+      clearTimeout(this.retire)
+      if (!this.noise) {
+        const n = this.noise = this.ctx.createBufferSource()
+        n.buffer = this.air
+        n.loop = true
+        n.connect(this.band)
+        n.start(0, Math.random()*this.air.duration)
+      }
+    }
+    fadeAir(seconds) {
+      clearTimeout(this.retire)
+      if (!this.noise) return
+      to(this.hiss.gain, 0, this.ctx.currentTime, seconds)
+      this.retire = setTimeout(() => {
+        closeNode(this.noise)
+        this.noise = null
+      }, seconds*1000 + 26)
+    }
+    // At a click, soften the departing programme, sweep the filter once, and
+    // set a hard end to the hiss even if a media request never resolves.
+    sweep(time, direction) {
+      this.startAir()
+      const now = this.ctx.currentTime
+      to(this.level.gain, 0, now, time)
+      hold(this.tone.frequency, now).exponentialRampToValueAtTime(640,now+time)
+      hold(this.band.frequency, now)
+        .linearRampToValueAtTime(direction > 0 ? 1350 : 4900,now+.017)
+        .exponentialRampToValueAtTime(direction > 0 ? 5100 : 1500,now+time*1.72)
+      hold(this.hiss.gain, now)
+        .linearRampToValueAtTime(.052,now+time*.37)
+        .linearRampToValueAtTime(.117,now+time*.88)
+        .linearRampToValueAtTime(.089,now+time*1.2)
+        .linearRampToValueAtTime(0,now+time*2.35)
+      this.retire = setTimeout(() => { closeNode(this.noise); this.noise=null }, time*2350+50)
+    }
+    // Detuning follows distance from the *nearest* preset. Passing through
+    // another preset lets a little of its real audio through, never a second song.
+    shape() {
+      const now = this.ctx.currentTime
+      const {distance, speed, position, index} = this.motion
+      const weak = Math.sin(distance*Math.PI/2)
+      const lock = (1-weak)**1.37
+      const flutter = .88 + .12*Math.sin(position*17.4)
+      const audible = this.voice?.index === index
+      to(this.level.gain, audible ? lock*(1 - .3*speed) : 0, now, .025)
+      to(this.tone.frequency, 680 + (this.clear-680)*lock*lock, now, .024)
+      to(this.band.frequency, 1520 + 2540*weak + 810*Math.sin(position*5) + speed*1150, now, .024)
+      to(this.hiss.gain, (.085 + .042*speed)*weak*flutter, now, .021)
+    }
+    drag(index,distance,speed,position) {
+      const fresh = !this.motion
+      this.motion = {index, distance, speed, position}
+      const change = fresh || this.target !== index
+      if (change) this.epoch++
+      this.open()
+      this.startAir()
+      this.target = index
+      this.shape()
+      if (change && this.voice?.index !== index) this.load(index,0,.026,'moving')
+    }
+    lock(index) {
+      this.motion = null
+      if (this.voice?.index !== index) return this.cue(index,0,'land')
+      this.epoch++
+      // Touch releases can grant audio permission later than the initial drag.
+      this.open()
+      this.target = index
+      this.clearSignal(.105)
+    }
+    clearSignal(seconds) {
+      const now = this.ctx.currentTime
+      to(this.level.gain,1,now,seconds)
+      to(this.tone.frequency,this.clear,now,seconds)
+      this.fadeAir(seconds)
+    }
+    cue(index, offset, style='direct') {
+      this.epoch++
+      const previous = this.target
+      this.motion = null
+      this.target = index
+      this.open()
+      const travel = style==='tune' ? .105 + Math.min(6, Math.abs(previous-index))*.006 : this.voice ? .013 : 0
+      if (style==='tune') this.sweep(travel,index-previous)
+      else {
+        to(this.level.gain,0,this.ctx.currentTime,travel || .004)
+        this.fadeAir(style==='land' ? .138 : .012)
+      }
+      this.load(index,offset,travel,style)
+    }
+    async load(index,offset,travel,style) {
+      const epoch = this.epoch
+      this.loading = epoch
+      try {
+        const [buffer] = await Promise.all([this.decode(index), travel ? delay(travel*1000) : null])
+        if (epoch !== this.epoch) return
+        this.loading = null
+        closeNode(this.tail)
+        this.tail = null
+        closeNode(this.voice?.node)
+        const now = this.ctx.currentTime
+        const node = this.ctx.createBufferSource()
+        node.buffer = buffer
+        node.connect(this.tone)
+        this.voice = {index, node, start:now-offset}
+        node.onended = () => {
+          if (this.voice?.node !== node) return
+          node.disconnect()
+          this.voice = null
+          if (this.target === index && !this.motion && this.loading !== this.epoch) this.onEnd(index)
+        }
+        hold(this.level.gain,now).setValueAtTime(0,now)
+        if (style==='moving' && this.motion) this.shape()
+        else {
+          const soft = style==='tune' || style==='land'
+          hold(this.tone.frequency,now).setValueAtTime(soft ? 1100 : this.clear, now)
+          this.clearSignal(soft ? .115 : offset>0 ? .013 : .003)
+        }
+        node.start(now,offset,Math.min(buffer.duration,this.tracks[index].duration)-offset)
+      } catch (e) {
+        if (epoch===this.epoch) this.fail(e)
+      }
+    }
+    stop() {
+      this.epoch++
+      this.target = -1
+      this.motion = null
+      if (!this.ctx) return
+      this.fadeAir(.008)
+      if (this.voice) to(this.level.gain,0,this.ctx.currentTime,.008)
+      else hold(this.level.gain,this.ctx.currentTime).setValueAtTime(0,this.ctx.currentTime)
+      if (this.voice) {
+        const node = this.voice.node
+        this.voice = null
+        this.tail = node
+        node.onended = () => { node.disconnect(); if (this.tail === node) this.tail = null }
+        node.stop(this.ctx.currentTime+.009)
+      }
+    }
+    fail(error) {
+      this.stop()
+      this.onError(error)
+    }
+  }
+  window.FMRadio = FMRadio
+})()
+
+;
+function mountReceiver(options) {
+  'use strict'
+  const {tracks, offline, readClip} = options
+  const root = document.documentElement
+  const get = selector => document.querySelector(selector)
+  const all = selector => [...document.querySelectorAll(selector)]
+  const ru = root.lang === 'ru'
+  const t = (en, russian) => ru ? russian : en
+  const art = get('.full-art')
+  if (art.showModal) {
+    get('.jacket').addEventListener('click', event => {
+      event.preventDefault()
+      art.showModal()
+    })
+    get('.full-art .dismiss').addEventListener('click', () => art.close())
+    art.addEventListener('click', event => { if (event.target === art) art.close() })
+  }
+
+  const pane = get('.receiver')
+  const dial = get('.dial')
+  const keys = all('.frequency')
+  const readout = get('.read-mhz span')
+  const unit = get('.read-mhz small')
+  const rows = all('.station-row')
+  const pilot = get('.pilot')
+  const play = get('.listen')
+  const repeat = get('.repeat')
+  const slider = get('.wave input')
+  const clock = all('.clock span')
+  const progress = get('#progress-mask rect')
+  const alert = get('.problem')
+  const announce = get('.announce')
+  const formatted = time => Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+  const canPlay = (window.AudioContext || window.webkitAudioContext) && window.FMRadio
+  if (!canPlay) return // Plain MP3 links still work without Web Audio.
+  const radio = new window.FMRadio(tracks, offline, finish, failed, readClip)
+  let selected = 1, wantsAudio = false, pausedAt = 0, loop = false
+  let lastShown = -1, progressFrame = 0, movement = null
+  let centers = [], focusIndex = 1, prefetched = -1
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  let pointer = 1, tipFrame = 0
+
+  function measure() {
+    const box = dial.getBoundingClientRect()
+    centers = keys.map(key => {
+      const b = key.getBoundingClientRect()
+      return b.left + b.width/2 - box.left
+    })
+    point(pointer)
+  }
+  function point(value) {
+    pointer = clamp(value,1,keys.length)
+    const k = Math.min(keys.length-2, Math.floor(pointer)-1)
+    const left = centers[k] + (centers[k+1]-centers[k])*(pointer-1-k)
+    dial.style.setProperty('--tip',left+'px')
+  }
+  function glide(index, instant=false) {
+    cancelAnimationFrame(tipFrame)
+    if (!index) return
+    if (instant || reduce.matches || Math.abs(index-pointer)<.01) return point(index)
+    const from = pointer, start = performance.now()
+    const duration = 212 + Math.abs(from-index)*9
+    function tick(now) {
+      const f = clamp((now-start)/duration,0,1)
+      point(from+(index-from)*(f*f*(3-2*f)))
+      if (f<1) tipFrame = requestAnimationFrame(tick)
+    }
+    tipFrame = requestAnimationFrame(tick)
+  }
+  function readAt(x) {
+    const offset = x - dial.getBoundingClientRect().left
+    const i = centers.findIndex(c => c >= offset)
+    if (i===-1) return keys.length
+    if (i===0) return 1
+    return i + (offset-centers[i-1])/(centers[i]-centers[i-1])
+  }
+  function frequency(index,position=index) {
+    // Interpolate locally between printed presets. The two neighbours at
+    // 93.0 and 93.7 keep the same physical target size as the wider gaps.
+    let number = tracks[index].mhz || 'FM'
+    if (index && position!==index) {
+      const lower = Math.floor(position)
+      const a = +tracks[lower].mhz, b = +tracks[lower+1].mhz
+      number = (a+(b-a)*(position-lower)).toFixed(1)
+    }
+    if (readout.textContent!==number) readout.textContent = number
+    unit.toggleAttribute('hidden',!index)
+    pane.style.setProperty('--lock',String(1-1.10*Math.abs(position-index)))
+  }
+  function show(index) {
+    frequency(index)
+    if (lastShown===index) return
+    lastShown = index
+    pane.dataset.current = index
+    dial.toggleAttribute('data-pilot', !index)
+    const clip = tracks[index]
+    get('.now h2').textContent = clip.station
+    get('.now p').textContent = clip.program
+    get('#signal-shape').setAttribute('d',clip.wave)
+    slider.max = clip.duration
+    slider.removeAttribute('aria-valuetext')
+    clock[1].textContent = formatted(clip.duration)
+    keys.forEach((key,i) => key.setAttribute('aria-pressed',String(i+1===index)))
+    rows.forEach((row,i) => {
+      if (index===i) row.setAttribute('aria-current','true')
+      else row.removeAttribute('aria-current')
+    })
+    paint(0)
+  }
+  function paint(time) {
+    const span = tracks[lastShown].duration
+    const seconds = clamp(time,0,span)
+    progress.setAttribute('width',(seconds/span*432).toFixed(2))
+    slider.value = seconds
+    const next = formatted(seconds)
+    if (next!==clock[0].textContent || !slider.hasAttribute('aria-valuetext')) {
+      clock[0].textContent = next
+      slider.setAttribute('aria-valuetext',next+' / '+formatted(span))
+    }
+  }
+  function update() {
+    cancelAnimationFrame(progressFrame)
+    const item = movement?.drag ? lastShown : selected
+    const time = radio.position(item) ?? pausedAt
+    paint(time)
+    if (wantsAudio) {
+      if (!movement && tracks[item].duration-time < 2 && prefetched!==item) {
+        prefetched = item
+        radio.prefetch((item+1)%tracks.length)
+      }
+      progressFrame = requestAnimationFrame(update)
+    }
+  }
+  function controls(speak=true) {
+    const action = wantsAudio ? t('Pause','Пауза') : t('Play','Слушать')
+    const track = tracks[lastShown]
+    pane.toggleAttribute('data-playing',wantsAudio)
+    play.setAttribute('aria-label',action+' · '+track.station)
+    pilot.setAttribute('aria-pressed',String(!lastShown && wantsAudio))
+    pilot.setAttribute('aria-label',(!lastShown ? action : t('Start with the intro','Включить с интро'))+' · '+tracks[0].station)
+    rows.forEach((row,i) => {
+      const playing = wantsAudio && i===lastShown
+      row.toggleAttribute('data-playing',playing)
+      const {mhz,station,program,duration} = tracks[i]
+      row.setAttribute('aria-label', [playing ? action : t('Play','Слушать'),station,
+        mhz && mhz+' MHz',program,formatted(duration)].filter(Boolean).join(' · '))
+      row.setAttribute('aria-pressed',String(playing))
+    })
+    keys.forEach((key,i) => key.tabIndex = focusIndex===i+1 ? 0 : -1)
+    if (speak) announce.textContent = [wantsAudio?t('Playing','В эфире'):t('Paused','Пауза'),
+      track.station, track.mhz && track.mhz+' MHz', track.program].filter(Boolean).join(' · ')
+    update()
+  }
+  function failed(error) {
+    console.warn('Playback',error.message)
+    releasePointer()
+    wantsAudio = false
+    alert.hidden = false
+    alert.textContent = t('Couldn’t play the excerpt. Press play to try again.', 'Не удалось включить фрагмент. Нажмите кнопку воспроизведения ещё раз.')
+    show(selected)
+    glide(selected)
+    controls(false)
+  }
+  function start(index,style='direct',time=0) {
+    const wasPilot = !lastShown
+    selected = index
+    focusIndex = index || 1
+    pausedAt = time >= tracks[index].duration-.02 ? 0 : time
+    alert.hidden = true
+    wantsAudio = true
+    prefetched = -1
+    show(index)
+    glide(index,wasPilot)
+    try {
+      if (style==='land') radio.lock(index)
+      else radio.cue(index,pausedAt,style)
+      controls()
+    } catch (e) { radio.stop(); failed(e) }
+  }
+  function pause() {
+    if (movement?.drag) selected = lastShown
+    releasePointer()
+    pausedAt = radio.position(selected) ?? pausedAt
+    wantsAudio = false
+    radio.stop()
+    show(selected)
+    focusIndex = selected || 1
+    glide(selected,true)
+    controls()
+  }
+  function choose(index) {
+    if (movement?.drag) {
+      const current = lastShown
+      pause()
+      if (current===index) return
+    }
+    if (index===selected) {
+      if (wantsAudio) pause()
+      else start(index,'direct',pausedAt)
+    } else start(index,index && selected ? 'tune' : 'direct')
+  }
+  function finish(index) {
+    if (index !== selected || !wantsAudio || movement?.drag) return
+    if (index < tracks.length-1) start(index+1,index ? 'tune' : 'direct')
+    else if (loop) start(0)
+    else {
+      wantsAudio = false
+      radio.stop()
+      pausedAt = tracks[index].duration
+      controls(false)
+      announce.textContent = t('End of the last station','Конец эфира')
+    }
+  }
+  function skip(delta) {
+    const next = (selected+delta+tracks.length)%tracks.length
+    choose(next)
+  }
+  play.addEventListener('click',()=>wantsAudio ? pause() : choose(selected))
+  pilot.addEventListener('click',()=>choose(0))
+  get('.prev').addEventListener('click',()=>skip(-1))
+  get('.next').addEventListener('click',()=>skip(1))
+  repeat.addEventListener('click',()=>{
+    loop = !loop
+    repeat.setAttribute('aria-pressed', String(loop))
+  })
+  rows.forEach((row,index)=>{
+    row.setAttribute('role','button')
+    row.addEventListener('click',event=>{event.preventDefault(); choose(index)})
+    row.addEventListener('keydown',event=>{
+      if (event.key===' ') { event.preventDefault(); if (!event.repeat) choose(index) }
+    })
+  })
+  slider.addEventListener('input',()=>{
+    if (movement) return
+    const time = +slider.value
+    if (wantsAudio) {
+      pausedAt = Math.min(time,tracks[selected].duration-.06)
+      radio.cue(selected,pausedAt,'direct')
+    } else pausedAt = time
+    paint(time)
+  })
+  slider.addEventListener('keydown',e=>{
+    if (!['ArrowLeft','ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    slider.value = +slider.value + (e.key==='ArrowRight' ? 1 : -1)
+    slider.dispatchEvent(new Event('input',{bubbles:true}))
+  })
+
+  // Let vertical swipes scroll. Capture horizontal movement on the original
+  // button so taps and native keyboard activation keep working normally.
+  let suppressClick = false
+  function releasePointer() {
+    const m = movement
+    movement = null
+    if (!m) return
+    if (m.drag) suppressClick = true
+    if (m.handle.hasPointerCapture(m.id)) m.handle.releasePointerCapture(m.id)
+    dial.classList.remove('dragging')
+  }
+  dial.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || movement) return
+    const handle = e.target.closest('.frequency')
+    if (!handle) return
+    suppressClick = false
+    measure()
+    movement = {handle,id:e.pointerId,x:e.clientX,y:e.clientY,last:e.timeStamp,drag:false}
+    handle.setPointerCapture(e.pointerId)
+  })
+  dial.addEventListener('pointermove', e => {
+    const m = movement
+    if (!m || e.pointerId!==m.id) return
+    if (!m.drag) {
+      const dx = Math.abs(e.clientX-m.x), dy = Math.abs(e.clientY-m.y)
+      if (dx<4 || (e.pointerType==='touch' && dy>dx)) return
+      m.drag = true
+      wantsAudio = true
+      alert.hidden = true
+      pausedAt = 0
+      dial.classList.add('dragging')
+      cancelAnimationFrame(tipFrame)
+    }
+    const value = readAt(e.clientX)
+    const index = Math.round(value)
+    const changed = index !== lastShown || m.at === undefined
+    const speed = clamp(74*Math.abs(value-(m.at ?? pointer))/Math.max(1,e.timeStamp-m.last),0,1)
+    m.last = e.timeStamp
+    m.at = value
+    point(value)
+    if (changed) {
+      show(index)
+      controls(false)
+    }
+    frequency(index,value)
+    try { radio.drag(index,Math.abs(value-index)*2,speed,value) }
+    catch (error) { radio.stop(); failed(error) }
+  })
+  dial.addEventListener('pointerup', e => {
+    if (!movement || e.pointerId!==movement.id) return
+    const { drag } = movement
+    releasePointer()
+    if (drag) {
+      start(Math.round(readAt(e.clientX)),'land')
+      if (dial.contains(document.activeElement)) keys[selected-1].focus({preventScroll:true})
+    }
+  })
+  function cancelDrag(e) {
+    if (movement && e.pointerId===movement.id) {
+      if (movement.drag) pause()
+      else releasePointer()
+    }
+  }
+  dial.addEventListener('pointercancel',cancelDrag)
+  dial.addEventListener('lostpointercapture',cancelDrag)
+  keys.forEach((key,i) => {
+    key.addEventListener('click', e => {
+      if (suppressClick && e.detail) {suppressClick=false; return}
+      choose(i+1)
+    })
+    key.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || movement) return
+      const targets = {ArrowLeft:i,ArrowRight:i+2,ArrowUp:i+2,ArrowDown:i,Home:1,End:keys.length}
+      if (!(e.key in targets)) return
+      e.preventDefault()
+      const next = clamp(targets[e.key],1,keys.length)
+      keys[next-1].focus({preventScroll:true})
+      if (next!==selected || !wantsAudio && next!==i+1) choose(next)
+    })
+  })
+  // With the mouse held, Space on an active button can dispatch an extra
+  // keyboard click on keyup, even when keydown was prevented.
+  let cancelSpace = false
+  document.addEventListener('keyup', e => {
+    if (e.key===' ' && cancelSpace) {
+      e.preventDefault()
+      cancelSpace = false
+    }
+  })
+  document.addEventListener('keydown',e => {
+    if (art.open || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+    if (e.key==='Escape' && movement) {pause();return}
+    const free = e.target===document.body || e.target===root
+    if (e.key===' ' && (free || movement?.drag || cancelSpace)) {
+      e.preventDefault()
+      cancelSpace = true
+      if (!e.repeat) wantsAudio ? pause() : choose(selected)
+    }
+    if ((free || e.target.closest('.keys')) && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+      e.preventDefault()
+      skip(e.key==='ArrowRight' ? 1 : -1)
+    }
+  })
+  window.addEventListener('blur',()=>{ cancelSpace = false; if (movement?.drag) pause(); else releasePointer() })
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden && movement?.drag) pause()
+  })
+  window.addEventListener('pagehide',()=>{ if (wantsAudio) pause() })
+  root.classList.add('fm-enabled')
+  show(selected)
+  controls(false)
+  measure()
+  if (window.ResizeObserver) new ResizeObserver(measure).observe(dial)
+  else window.addEventListener('resize',measure)
+}
+
+if (document.getElementById('signals')) {
+  mountReceiver(JSON.parse(document.getElementById('signals').textContent))
+}
+
+;
+// The link fragment is processed locally. No cookies, storage or analytics.
+const query = new URLSearchParams(location.search)
+const forced = query.get('lang')
+const language = forced==='ru'||forced==='en' ? forced :
+  /^ru(?:[-_]|$)/i.test(navigator.language || navigator.languages?.[0] || '') ? 'ru' : 'en'
+const ru = language==='ru'
+const translate = (en, russian) => ru ? russian : en
+const root = document.documentElement
+root.lang = language
+const notice = document.querySelector('.invitation')
+const heading = notice.querySelector('h1')
+const details = notice.querySelector('p')
+const missing = () => {
+  notice.dataset.state = 'locked'
+  heading.textContent = translate('Private link', 'Закрытая ссылка')
+  details.textContent = translate('Open the complete link you received, including everything after the # sign.', 'Откройте ссылку целиком, включая все символы после знака #.')
+}
+const unavailable = () => {
+  notice.dataset.state = 'unavailable'
+  heading.textContent = translate('Open in a browser', 'Откройте в браузере')
+  details.textContent = translate('Copy the complete link into a current version of Safari, Chrome or Firefox.', 'Скопируйте полную ссылку в актуальную версию Safari, Chrome или Firefox.')
+}
+
+function navigation(view) {
+  const menu = view.querySelector('#menu')
+  const toggle = view.querySelector('.toggle')
+  const sections = Array.from(menu.querySelectorAll('a[href^="#"]'))
+  const lang = view.querySelector('.lang-link')
+  const nextURL = new URL(location.href)
+  nextURL.search = '?lang='+(ru?'en':'ru')
+  lang.href = nextURL.href
+  const setOpen = open => {
+    toggle.setAttribute('aria-expanded',String(open))
+    menu.classList.toggle('expanded',open)
+  }
+  toggle.addEventListener('click',()=>{
+    const open = !menu.classList.contains('expanded')
+    setOpen(open)
+    if (open) sections[0].focus({preventScroll:true})
+  })
+  document.addEventListener('click',event=>{ if (!toggle.contains(event.target)) setOpen(false) })
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && menu.classList.contains('expanded')) {
+      setOpen(false)
+      toggle.focus({preventScroll:true})
+    }
+  })
+  document.addEventListener('focusin',event=>{
+    if (!toggle.contains(event.target) && !menu.contains(event.target)) setOpen(false)
+  })
+  matchMedia('(max-width:850px)').addEventListener('change',()=>setOpen(false))
+  // In-page jumps must never replace the access fragment.
+  view.querySelectorAll('a[href^="#"]').forEach(a=>{
+    const id = a.hash.slice(1)
+    const target = document.getElementById(id)
+    if (!target) return
+    a.addEventListener('click',event=>{
+      event.preventDefault()
+      setOpen(false)
+      target.scrollIntoView({block:'start'})
+      target.setAttribute('tabindex','-1')
+      target.focus({preventScroll:true})
+    })
+  })
+  let last
+  function highlight() {
+    const atStory = document.getElementById('air').getBoundingClientRect().top <=
+      view.querySelector('.bar').offsetHeight+Math.min(180,innerHeight*.27)
+    if (last===atStory) return
+    last = atStory
+    for (const link of sections) {
+      if ((link.hash==='#air')===atStory) link.setAttribute('aria-current','location')
+      else link.removeAttribute('aria-current')
+    }
+    if (atStory) nextURL.searchParams.set('section','air')
+    else nextURL.searchParams.delete('section')
+    lang.href = nextURL.href
+  }
+  addEventListener('scroll',highlight,{passive:true})
+  addEventListener('resize',highlight)
+  root.classList.add('ready')
+  if (query.get('section')==='air') document.getElementById('air').scrollIntoView({behavior:'instant'})
+  highlight()
+}
+
+async function unlock() {
+  const token = location.hash.slice(1)
+  if (!/^[\w-]{43}$/.test(token)) return missing()
+  const raw = Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),ch=>ch.charCodeAt(0))
+  if (btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')!==token) return missing()
+  if (!window.isSecureContext || !window.crypto?.subtle || !(window.AudioContext||window.webkitAudioContext)) return unavailable()
+  heading.textContent = translate('Opening…','Открываем…')
+  const key = await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])
+  raw.fill(0)
+  async function read(name,label) {
+    if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
+    const controller = new AbortController()
+    const timeout = setTimeout(()=>controller.abort(),30000)
+    try {
+      const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer'})
+      if (!result.ok) throw Error('Missing asset')
+      const bytes = new Uint8Array(await result.arrayBuffer())
+      const params = {name:'AES-GCM',iv:bytes.subarray(0,12),tagLength:128,
+        additionalData:new TextEncoder().encode('alexei.systems/listen/v1/'+label)}
+      return await crypto.subtle.decrypt(params,key,bytes.subarray(12))
+    } finally {clearTimeout(timeout)}
+  }
+  const pack = JSON.parse(new TextDecoder().decode(await read('facaf5717f0a1d76b432676a.bin','page')))
+  const page = pack[language]
+  const fragment = document.createElement('template')
+  // Only authenticated, prebuilt markup goes into the page.
+  fragment.innerHTML = page.body
+  const content = fragment.content
+  const art = new Blob([await read(pack.cover,'art')],{type:'image/jpeg'})
+  const picture = URL.createObjectURL(art)
+  content.querySelectorAll('img[data-art]').forEach(img=>img.src=picture)
+  content.querySelector('.jacket').href = picture
+  if (location.hash.slice(1)!==token) return
+  document.title = page.title
+  document.body.replaceChildren(content)
+  navigation(document.body)
+  mountReceiver({tracks:page.tracks,readClip:i=>read(pack.clips[i],'part/'+i)})
+}
+
+addEventListener('hashchange',()=>location.reload())
+unlock().catch(error=>{
+  if (error.name==='OperationError' || error.name==='InvalidCharacterError') return missing()
+  notice.dataset.state = 'error'
+  heading.textContent = translate('Couldn’t load the page','Не удалось загрузить страницу')
+  details.textContent = translate('Check your connection and try again.', 'Проверьте соединение и попробуйте ещё раз.')
+  const retry = document.createElement('button')
+  retry.type = 'button'
+  retry.className = 'btn outline'
+  retry.textContent = translate('Try again','Повторить')
+  retry.addEventListener('click',()=>location.reload())
+  notice.append(retry)
+  document.body.replaceChildren(notice)
+})
+
+;})()
