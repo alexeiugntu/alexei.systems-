@@ -106,15 +106,17 @@
   }
 
 
-    const packet=JSON.parse(new TextDecoder().decode(await read('3e1d68f8a0190fa289c67e2b.bin','page')))
+    const packet=JSON.parse(new TextDecoder().decode(await read('eb2f8d1bcd57dd51e36d8dd7.bin','page')))
     if(location.hash!=='#'+token) return
     const records=packet.tracks
+    const pictures=new Map()
+    const covers=new Set(Object.values(packet.cover))
     const assets={
       records,
       focus(index,first=0,whole=false){
         const keep=new Set(index==null?[]:records[index].parts.slice(first,whole?undefined:first+3).map(p=>p.name))
         for(const [name,controller] of pending){
-          if(name===packet.cover || keep.has(name))continue
+          if(covers.has(name) || keep.has(name))continue
           pending.delete(name)
           cache.delete(name)
           controller.abort()
@@ -126,9 +128,14 @@
         return records[i].parts[j].cut ? full.slice(records[i].parts[j].cut):full
       },
       warm:(i,j=0)=>getBytes(records[i].parts[j].name,'low').catch(()=>{}),
-      async image(){
-        if(!assets.art)assets.art=URL.createObjectURL(new Blob([await read(packet.cover,'art')],{type:'image/jpeg'}))
-        return assets.art
+      async image(lang){
+        if(!pictures.has(lang)){
+          const request=read(packet.cover[lang],'art/'+lang)
+            .then(data=>URL.createObjectURL(new Blob([data],{type:'image/jpeg'})))
+            .catch(error=>{pictures.delete(lang);throw error})
+          pictures.set(lang,request)
+        }
+        return pictures.get(lang)
       }
     }
     const template=document.createElement('template')
