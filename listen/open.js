@@ -404,7 +404,10 @@ class AlbumRadio {
     if ((!s.started || this.loading!=null) && !this.media.paused && this.media.readyState>=3) this.playing()
     if (s.buffer) this.pump(s)
     const position=this.position(s.index)
-    if (position!=null && s.duration-position<35) this.onApproach?.(s.index)
+    if (position==null) return
+    const remaining=s.duration-position
+    const complete=!s.source || s.source.readyState==='ended'
+    if (remaining<18 || (complete && position>1.5 && remaining<60)) this.onApproach?.(s.index)
   }
   position(index) {
     const s=this.session
@@ -412,10 +415,16 @@ class AlbumRadio {
     if (!s.ready) return s.offset
     return Math.max(0,Math.min(s.duration,s.base+this.media.currentTime))
   }
-  prefetch(index) {
+  async prefetch(index) {
     if (!this.active || !this.tracks[index]) return
-    // Warm just the start of the next recording, never the whole album.
-    this.stream.warm(index,0).catch(()=>{})
+    // Queue the first 20s of the next station in order, while the current
+    // recording is already buffered. Avoid parallel background downloads.
+    const epoch=this.epoch
+    try {
+      await this.stream.warm(index,0)
+      if (!this.saving && this.active && epoch===this.epoch && this.stream.records[index].parts[1])
+        await this.stream.warm(index,1)
+    } catch {} // Playback will retry if a speculative request was interrupted.
   }
   valid(s) {
     return this.session===s && this.active && s.index===this.target
@@ -444,6 +453,7 @@ class AlbumRadio {
       this.stop()
       this.dragging=true
     }
+    if (this.target!==index) this.stream.focus(index,0)
     this.target=index
     this.effect()?.drag(index,distance,speed,position)
   }
@@ -502,6 +512,7 @@ class AlbumRadio {
     // Keep a little preroll for the MP3 bit reservoir on a distant seek.
     let first=0
     if (!whole) while (first+1<parts.length && parts[first+1].at<offset-.16) first++
+    this.stream.focus(index,first,whole)
     const s=this.session={index,parts,duration,offset,base:parts[first].at,next:first,first,soft,whole}
     this.setLevel((soft || offset-s.base>.005) && this.adjustable ? .002 : 1)
     if (whole) {this.file(s);return}
@@ -559,8 +570,9 @@ class AlbumRadio {
       s.busy=true
       // Fetch one packet in parallel so that slow connections can fill a
       // buffer before the short startup packet runs out.
+      const current=this.stream.read(s.index,j)
       if (!this.saving && j+1<s.parts.length) this.stream.warm(s.index,j+1).catch(()=>{})
-      const bytes=await this.stream.read(s.index,j)
+      const bytes=await current
       if (!this.valid(s)) return
       sb.appendBuffer(bytes)
       s.next++
@@ -868,7 +880,7 @@ function mountReceiver(options) {
   repeat.addEventListener('click',()=>{
     loop = !loop
     repeat.setAttribute('aria-pressed', String(loop))
-    if (stream && loop && wantsAudio && selected===tracks.length-1) preloadNext(tracks.length-1)
+    if (stream && loop && wantsAudio && selected===tracks.length-1) radio.advance()
   })
   rows.forEach((row,index)=>{
     row.setAttribute('role','button')
@@ -884,6 +896,7 @@ function mountReceiver(options) {
     seeking=false
     if (wantsAudio) {
       pausedAt = Math.min(time,tracks[selected].duration-.08)
+      prefetched = -1
       radio.cue(selected,pausedAt,'direct')
     } else pausedAt = time
     paint(time)
@@ -1121,34 +1134,62 @@ async function unlock() {
   raw.fill(0)
   // Bound memory use on phones. Only ciphertext is stored in this short LRU.
   const cache = new Map()
-  async function download(name,priority) {
+  const pending = new Map()
+  async function download(name,priority,signal) {
     // Retry transport errors once. A missing file, an invalid link or an
     // authentication failure should never trigger a retry.
     for (let attempt=0;attempt<2;attempt++) {
+      if (signal.aborted) throw new DOMException('Station changed','AbortError')
       const controller = new AbortController()
-      let timeout = setTimeout(()=>controller.abort(),attempt?40000:20000)
+      const cancel = ()=>controller.abort()
+      signal.addEventListener('abort',cancel,{once:true})
+      let timeout = setTimeout(cancel,attempt?40000:20000)
       try {
         const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit',
           redirect:'error', referrerPolicy:'no-referrer', cache:'force-cache', priority})
         if ([502,503,504].includes(result.status)) throw new TypeError('Temporary network error')
         if (!result.ok) throw Error('Missing asset')
         clearTimeout(timeout)
-        timeout = setTimeout(()=>controller.abort(),45000)
-        return new Uint8Array(await result.arrayBuffer())
+        // A slow but advancing transfer is still healthy. Time out only
+        // when there has been no progress, not after 45s of useful work.
+        timeout = setTimeout(cancel,45000)
+        if (!result.body?.getReader) return new Uint8Array(await result.arrayBuffer())
+        // Keep the native body reader for the original response and observe
+        // progress on a copy. Each authenticated part is at most 1 MiB.
+        const reader=result.clone().body.getReader()
+        const watch=async()=>{
+          try {
+            while(!(await reader.read()).done){
+              clearTimeout(timeout)
+              timeout=setTimeout(cancel,45000)
+            }
+          } finally { reader.releaseLock() }
+        }
+        const [bytes]=await Promise.all([result.arrayBuffer(),watch()])
+        return new Uint8Array(bytes)
       } catch (error) {
-        if (attempt || (!controller.signal.aborted && error.name!=='TypeError')) throw error
-      } finally {clearTimeout(timeout)}
+        if (signal.aborted || attempt || (!controller.signal.aborted && error.name!=='TypeError')) throw error
+      } finally {
+        clearTimeout(timeout)
+        signal.removeEventListener('abort',cancel)
+      }
       await new Promise(resolve=>setTimeout(resolve,650))
     }
   }
-  function getBytes(name,priority='auto') {
+  function getBytes(name,priority='high') {
     if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
     let promise = cache.get(name)
     if (promise) cache.delete(name)
-    else promise = download(name,priority).catch(error=>{
-      if (cache.get(name)===promise) cache.delete(name)
-      throw error
-    })
+    else {
+      const controller=new AbortController()
+      pending.set(name,controller)
+      promise = download(name,priority,controller.signal).catch(error=>{
+        if (cache.get(name)===promise) cache.delete(name)
+        throw error
+      }).finally(()=>{
+        if(pending.get(name)===controller) pending.delete(name)
+      })
+    }
     cache.set(name,promise)
     if (cache.size>28) cache.delete(cache.keys().next().value)
     return promise
@@ -1167,6 +1208,17 @@ async function unlock() {
   const pack = JSON.parse(new TextDecoder().decode(await read('df3f47f9e953b974d92c372d.bin','page')))
   const stream = {
     records:pack.records,
+    // Drop old in-flight segments on a skip or a distant seek. Finished
+    // segments stay cached for a switch back. Never cancel the new intro.
+    focus:(i,first,whole=false)=>{
+      const keep=new Set(pack.records[i].parts.slice(first,whole?undefined:first+3).map(p=>p.name))
+      for (const [name,controller] of pending) {
+        if (keep.has(name)) continue
+        pending.delete(name)
+        cache.delete(name)
+        controller.abort()
+      }
+    },
     read:(i,j)=>read(pack.records[i].parts[j].name,'song/'+i+'/'+j),
     warm:(i,j)=>getBytes(pack.records[i].parts[j].name,'low')
   }
