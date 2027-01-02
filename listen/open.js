@@ -343,8 +343,11 @@ function mountReceiver(options) {
     if (wasWaiting) announce.textContent = t('Playing','В эфире')+' · '+tracks[index].station
     clearTimeout(aheadTimer)
     const epoch = radio.epoch
+    const stillPlaying = () => wantsAudio && !movement?.drag && radio.epoch===epoch && radio.voice?.index===index
     aheadTimer = setTimeout(()=>{
-      if (wantsAudio && !movement?.drag && radio.epoch===epoch && radio.voice?.index===index) preloadNext(index)
+      if (!stillPlaying()) return
+      preloadNext(index)
+      options.bufferAhead?.(index,stillPlaying)
     },750)
   }
 
@@ -781,20 +784,37 @@ async function unlock() {
   // Keep the small ciphertexts for this visit. A decoded AudioBuffer can be
   // evicted after three stations without a second trip across the network.
   const cache = new Map()
-  async function download(name) {
-    const controller = new AbortController()
-    const timeout = setTimeout(()=>controller.abort(),45000)
-    try {
-      const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', cache:'force-cache'})
-      if (!result.ok) throw Error('Missing asset')
-      return new Uint8Array(await result.arrayBuffer())
-    } finally {clearTimeout(timeout)}
+  async function download(name,priority) {
+    // Retry transport errors once. A missing file, an invalid link or an
+    // authentication failure should never trigger a retry.
+    for (let attempt=0;attempt<2;attempt++) {
+      const controller = new AbortController()
+      let timeout = setTimeout(()=>controller.abort(),attempt?40000:20000)
+      try {
+        const result = await fetch('./'+name, {signal:controller.signal, mode:'same-origin', credentials:'omit',
+          redirect:'error', referrerPolicy:'no-referrer', cache:'force-cache', priority})
+        if ([502,503,504].includes(result.status)) throw new TypeError('Temporary network error')
+        if (!result.ok) throw Error('Missing asset')
+        clearTimeout(timeout)
+        timeout = setTimeout(()=>controller.abort(),45000)
+        return new Uint8Array(await result.arrayBuffer())
+      } catch (error) {
+        if (attempt || (!controller.signal.aborted && error.name!=='TypeError')) throw error
+      } finally {clearTimeout(timeout)}
+      await new Promise(resolve=>setTimeout(resolve,650))
+    }
+  }
+  function getBytes(name,priority='auto') {
+    if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
+    if (!cache.has(name)) cache.set(name,download(name,priority).catch(error=>{
+      cache.delete(name)
+      throw error
+    }))
+    return cache.get(name)
   }
   async function read(name,label) {
-    if (!/^[a-f0-9]{24}\.bin$/.test(name)) throw Error('Invalid asset')
-    if (!cache.has(name)) cache.set(name,download(name))
+    const bytes = await getBytes(name)
     try {
-      const bytes = await cache.get(name)
       const params = {name:'AES-GCM',iv:bytes.subarray(0,12),tagLength:128,
         additionalData:new TextEncoder().encode('alexei.systems/listen/v1/'+label)}
       return await crypto.subtle.decrypt(params,key,bytes.subarray(12))
@@ -804,6 +824,16 @@ async function unlock() {
     }
   }
   const pack = JSON.parse(new TextDecoder().decode(await read('facaf5717f0a1d76b432676a.bin','page')))
+  async function bufferAhead(index,stillPlaying) {
+    // First join the next clip's existing request, then quietly queue up to
+    // two more encrypted clips in order, without decoding or playing them.
+    const network = navigator.connection
+    if (network?.saveData || /2g$/.test(network?.effectiveType || '')) return
+    for (let i=index+1;i<=index+3 && i<pack.clips.length;i++) {
+      if (!stillPlaying()) return
+      try {await getBytes(pack.clips[i],'low')} catch {return}
+    }
+  }
   const page = pack[language]
   const fragment = document.createElement('template')
   // Only authenticated, prebuilt markup goes into the page.
@@ -817,7 +847,7 @@ async function unlock() {
   document.title = page.title
   document.body.replaceChildren(content)
   navigation(document.body)
-  mountReceiver({tracks:page.tracks,readClip:i=>read(pack.clips[i],'part/'+i)})
+  mountReceiver({tracks:page.tracks,readClip:i=>read(pack.clips[i],'part/'+i),bufferAhead})
 }
 
 addEventListener('hashchange',()=>location.reload())
