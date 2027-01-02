@@ -106,13 +106,14 @@
   }
 
 
-    const packet=JSON.parse(new TextDecoder().decode(await read('eb2f8d1bcd57dd51e36d8dd7.bin','page')))
+    const packet=JSON.parse(new TextDecoder().decode(await read('a7fa59f9caef157177e390f5.bin','page')))
     if(location.hash!=='#'+token) return
     const records=packet.tracks
     const pictures=new Map()
     const covers=new Set(Object.values(packet.cover))
     const assets={
       records,
+      preview:lang=>packet.thumb[lang],
       focus(index,first=0,whole=false){
         const keep=new Set(index==null?[]:records[index].parts.slice(first,whole?undefined:first+3).map(p=>p.name))
         for(const [name,controller] of pending){
